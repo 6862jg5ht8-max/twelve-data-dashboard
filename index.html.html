@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Ticker Dashboard</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:720px;background:#08090b;color:#eceef2;font:15px -apple-system,system-ui,sans-serif;
+padding:calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 20px)}
+input,button{font:inherit;font-size:16px;background:#111318;color:#eceef2;border:1px solid #23262e;border-radius:10px;padding:10px 12px}
+input{min-width:0;flex:1}button{cursor:pointer}
+#go{background:#0f2a1c;border-color:#1f6b43;color:#3ee089;font-weight:600}
+.row{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+details{color:#7d838f;font-size:13px;margin-bottom:6px}
+.card{background:linear-gradient(180deg,#121419,#0e1014);border:1px solid #20232b;border-radius:16px;padding:14px;margin-top:10px}
+h3{margin:0 0 10px;font-size:11px;letter-spacing:.12em;color:#8b919c;text-transform:uppercase}
+.mono,b,.px{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.px{font-size:36px;font-weight:700;letter-spacing:-1px}
+small{color:#7d838f;display:block;font-size:11px;letter-spacing:.06em}
+.g{color:#3ee089}.r{color:#ff5d62}.y{color:#f5b535}.m{color:#8b919c}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+.dials{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.dials div{background:#15181e;border-radius:10px;padding:8px 2px;text-align:center}
+.push{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.push span{display:block;background:#15181e;border-radius:8px;padding:8px;margin-top:6px;font-size:12px}
+.push i{display:block;height:3px;border-radius:2px;margin-top:6px;background:currentColor}
+.story p{margin:8px 0;line-height:1.55;color:#aeb4bf}.story h2{margin:0;font-size:19px}
+.lv{display:flex;justify-content:space-between;padding:9px 12px;border-radius:8px;margin-top:6px}
+.lv.r{background:#24131a}.lv.g{background:#0f2119}.lv.now{background:#1a1d24;color:#eceef2}
+svg{width:100%;height:auto;display:block}
+</style></head><body>
+<div class="row"><input id="key" type="password" placeholder="Twelve Data API-Key" autocomplete="off"><button id="save">Speichern</button></div>
+<div class="row"><input id="sym" placeholder="Ticker, z. B. ASTS" autocapitalize="characters"><button id="go">Laden</button></div>
+<div class="row" id="list"></div>
+<details><summary>CSV statt API (Spalten: time/date, open, high, low, close, volume)</summary><input type="file" id="csv" accept=".csv,text/csv"></details>
+<div id="msg" class="card" hidden></div>
+<div id="out"></div>
+<script>
+// ---- Rechenlogik ----
+const avg=a=>a.reduce((s,x)=>s+x,0)/a.length;
+function wilder(a,n){let v=avg(a.slice(0,n));for(let i=n;i<a.length;i++)v=(v*(n-1)+a[i])/n;return v}
+function analyze(b){
+  if(b.length<60)throw new Error('Mindestens 60 Tageskerzen nötig.');
+  const c=b.map(x=>x.c),n=b.length,last=b[n-1],prev=b[n-2];
+  const d=c.slice(1).map((x,i)=>x-c[i]);
+  const up=wilder(d.map(x=>Math.max(x,0)),14),dn=wilder(d.map(x=>Math.max(-x,0)),14);
+  const rsi=up+dn===0?50:100*up/(up+dn);
+  const atr=wilder(b.slice(1).map((x,i)=>Math.max(x.h-x.l,Math.abs(x.h-c[i]),Math.abs(x.l-c[i]))),14);
+  let pos=0,neg=0;
+  for(let i=n-14;i<n;i++){const t=(b[i].h+b[i].l+b[i].c)/3,p=(b[i-1].h+b[i-1].l+b[i-1].c)/3;
+    if(t>p)pos+=t*b[i].v;else if(t<p)neg+=t*b[i].v}
+  const mfi=pos+neg===0?50:100*pos/(pos+neg);
+  let obv=0;for(let i=n-20;i<n;i++)obv+=Math.sign(c[i]-c[i-1])*b[i].v;
+  const sma20=avg(c.slice(-20)),sma50=avg(c.slice(-50));
+  // läuft der US-Handelstag noch, zählt für den Vol Surge der letzte volle Tag
+  const ny=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',dateStyle:'short',timeStyle:'short'}).format(new Date());
+  const running=last.t===ny.slice(0,10)&&ny.slice(11)<'16:00';
+  const vi=running?n-2:n-1,av=avg(b.slice(vi-20,vi).map(x=>x.v)),surge=av?b[vi].v/av:0;
+  // Pivots (3 Kerzen links/rechts), Cluster innerhalb 0,5 ATR
+  const piv=[];
+  for(let i=3;i<n-3;i++){const w=b.slice(i-3,i+4);
+    if(b[i].h===Math.max(...w.map(x=>x.h)))piv.push(b[i].h);
+    if(b[i].l===Math.min(...w.map(x=>x.l)))piv.push(b[i].l)}
+  piv.sort((x,y)=>x-y);
+  const cl=[];
+  for(const p of piv){const k=cl[cl.length-1];
+    if(k&&p-k.p<=atr*0.5){k.p=(k.p*k.n+p)/(k.n+1);k.n++}else cl.push({p,n:1})}
+  const sup=cl.filter(k=>k.p<last.c).slice(-3).reverse(),res=cl.filter(k=>k.p>=last.c).slice(0,3);
+  const checks=[
+    ['Schluss über SMA20',last.c>sma20,20],
+    ['SMA20 über SMA50',sma20>sma50,20],
+    ['RSI zwischen 50 und 70',rsi>=50&&rsi<=70,15],
+    ['MFI über 50',mfi>50,15],
+    ['OBV 20 Tage positiv',obv>0,15],
+    ['Volumen ≥1,5x an grünem Tag',surge>=1.5&&b[vi].c>b[vi-1].c,15]];
+  const score=checks.reduce((s,x)=>s+(x[1]?x[2]:0),0);
+  return {running,last,chg:(last.c/prev.c-1)*100,rsi,atrPct:atr/last.c*100,mfi,obv,sma20,sma50,surge,sup,res,checks,score};
+}
+// ---- Oberfläche ----
+const $=id=>document.getElementById(id);
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+let list=[];try{list=JSON.parse(store.get('list'))||[]}catch(e){}
+const esc=s=>String(s).replace(/[&<>"]/g,m=>'&#'+m.charCodeAt(0)+';');
+const say=t=>{$('msg').hidden=!t;$('msg').textContent=t||''};
+const f=x=>x.toFixed(x<1?4:2);
+const big=x=>new Intl.NumberFormat('de-DE',{notation:'compact',maximumFractionDigits:1}).format(x);
+function chart(b,a){
+  const v=b.slice(-60),start=b.length-v.length,c=b.map(x=>x.c);
+  const sma=(n)=>v.map((_,i)=>avg(c.slice(start+i-n+1,start+i+1)));
+  const s20=sma(20),s50=b.length>=110?sma(50):sma(50).map((x,i)=>start+i>=49?x:null);
+  const lv=[[a.sup[0],'#3ee089'],[a.res[0],'#ff5d62']].filter(x=>x[0]);
+  const all=[...v.map(x=>x.h),...v.map(x=>x.l),...lv.map(x=>x[0].p)];
+  const hi=Math.max(...all),lo=Math.min(...all),y=p=>8+(hi-p)/((hi-lo)||1)*250,W=350,w=W/v.length,vm=Math.max(...v.map(x=>x.v))||1;
+  let s='';
+  for(let i=0;i<5;i++)s+=`<line x1="0" x2="400" y1="${8+i*62.5}" y2="${8+i*62.5}" stroke="#1a1d24"/>`;
+  v.forEach((x,i)=>{const m=i*w+w/2,col=x.c>=x.o?'#3ee089':'#ff5d62',h=x.v/vm*50;
+    s+=`<line x1="${m}" x2="${m}" y1="${y(x.h)}" y2="${y(x.l)}" stroke="${col}"/><rect x="${m-w*.36}" y="${y(Math.max(x.o,x.c))}" width="${w*.72}" height="${Math.max(1,Math.abs(y(x.o)-y(x.c)))}" rx=".8" fill="${col}"/><rect x="${m-w*.36}" y="${325-h}" width="${w*.72}" height="${h}" fill="${col}" opacity=".45"/>`});
+  for(const [d,col] of [[s20,'#4c9dff'],[s50,'#f5b535']])
+    s+=`<polyline fill="none" stroke="${col}" stroke-width="1.5" points="${d.map((p,i)=>p===null||p>hi||p<lo?'':(i*w+w/2)+','+y(p)).join(' ')}"/>`;
+  const tag=(p,col,fill)=>`<rect x="354" y="${y(p)-8}" width="46" height="16" rx="4" fill="${fill}"/><text x="377" y="${y(p)+3.5}" fill="${col}" font-size="9.5" text-anchor="middle" font-family="monospace">${f(p)}</text>`;
+  for(const [k,col] of lv)s+=`<line x1="0" x2="354" y1="${y(k.p)}" y2="${y(k.p)}" stroke="${col}" stroke-dasharray="4 4" opacity=".7"/>`+tag(k.p,col,'#15181e');
+  s+=tag(a.last.c,'#08090b','#eceef2');
+  return `<svg viewBox="0 0 400 328" role="img" aria-label="Tageskerzen mit Volumen">${s}</svg><small><span style="color:#4c9dff">━ SMA20</span> &nbsp;<span style="color:#f5b535">━ SMA50</span></small>`;
+}
+const HEX={g:'#3ee089',y:'#f5b535',r:'#ff5d62',m:'#8b919c'};
+const clamp=x=>Math.max(0,Math.min(1,x));
+function gauge(score,col,word){
+  const pt=(t,r)=>[100-r*Math.cos(Math.PI*t),100-r*Math.sin(Math.PI*t)];
+  let s='';
+  for(let i=0;i<40;i++){const t=(i+.5)/40,[x1,y1]=pt(t,78),[x2,y2]=pt(t,90);
+    s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${t<.4?HEX.r:t<.65?HEX.y:HEX.g}" stroke-width="4" opacity="${t<=score/100?1:.18}"/>`}
+  const [nx,ny]=pt(score/100,72),[ix,iy]=pt(score/100,56);
+  return `<svg viewBox="0 0 200 112" style="max-width:300px;margin:auto" role="img" aria-label="Score ${score}">${s}<line x1="${ix}" y1="${iy}" x2="${nx}" y2="${ny}" stroke="#eceef2" stroke-width="2.5" stroke-linecap="round"/>
+  <text x="100" y="90" text-anchor="middle" font-size="34" font-weight="700" font-family="monospace" fill="${HEX[col]}">${score}</text><text x="100" y="106" text-anchor="middle" font-size="10" letter-spacing="2" fill="${HEX[col]}">${word.toUpperCase()}</text></svg>`;
+}
+function dial(name,val,t,col){
+  const a=Math.PI*(1.25-1.5*clamp(t)),C=2*Math.PI*18;
+  return `<div><small>${name}</small><svg viewBox="0 0 48 44" style="max-width:56px;margin:auto"><circle cx="24" cy="23" r="18" fill="none" stroke="#242833" stroke-width="4" stroke-dasharray="${C*.75} ${C}" transform="rotate(135 24 23)"/>
+  <circle cx="24" cy="23" r="18" fill="none" stroke="${HEX[col]}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${C*.75*clamp(t)} ${C}" transform="rotate(135 24 23)"/>
+  <line x1="24" y1="23" x2="${24+11*Math.cos(a)}" y2="${23-11*Math.sin(a)}" stroke="${HEX[col]}" stroke-width="2"/><circle cx="24" cy="23" r="2.5" fill="${HEX[col]}"/></svg><b class="${col}" style="font-size:12px">${val}</b></div>`;
+}
+function render(sym,b){
+  const a=analyze(b),col=a.score>=65?'g':a.score>=40?'y':'r';
+  const word=a.score>=65?'Bullisch':a.score>=40?'Gemischt':'Bärisch';
+  const L=a.last,flow=a.obv>0&&a.mfi>50?['Akku','g']:a.obv<0&&a.mfi<50?['Distrib','r']:['Neutral','y'];
+  const side=(on,c)=>a.checks.filter(x=>!!x[1]===on).map(x=>`<span><div class="m">${x[0]}</div><i class="${c}" style="width:${x[2]*5}%"></i></span>`).join('')||'<span class="m">–</span>';
+  const s=a.sup[0],r=a.res[0];
+  const title=a.score>=65?'Trend intakt':a.score>=40?'Noch unentschieden':'Unter Druck';
+  const lvl=(k,c,ar)=>`<div class="lv ${c}"><b>${ar} $${f(k.p)}</b><span class="mono">×${k.n} · ${((k.p/L.c-1)*100).toFixed(1)}%</span></div>`;
+  $('out').innerHTML=`<div class="card"><div style="display:flex;justify-content:space-between"><b style="font-size:20px">${esc(sym)}</b><small>${esc(L.t)}${a.running?' · Tag läuft':''}</small></div>
+  <span class="px">$${f(L.c)}</span> <b class="${a.chg>=0?'g':'r'}">${a.chg>=0?'↑ +':'↓ '}${a.chg.toFixed(2)}%</b>
+  <div class="stats"><div><small>ATR</small><b>${a.atrPct.toFixed(1)}%</b></div><div><small>VOL</small><b>${big(L.v)}</b></div><div><small>VOL SURGE</small><b>${a.surge.toFixed(2)}x</b></div><div><small>OBV 20T</small><b class="${a.obv>0?'g':'r'}">${big(a.obv)}</b></div></div></div>
+  <div class="card">${chart(b,a)}</div>
+  <div class="card"><h3>The Pulse</h3>${gauge(a.score,col,word)}<div class="push"><div><small class="r">↓ DAGEGEN</small><div class="r">${side(false,'r')}</div></div><div><small class="g">↑ DAFÜR</small><div class="g">${side(true,'g')}</div></div></div></div>
+  <div class="card story"><h3>The Story</h3><h2>${title}</h2>
+  <p><b>SETUP ·</b> Kurs $${f(L.c)}, ${L.c>a.sma20?'über':'unter'} der SMA20 ($${f(a.sma20)}) und ${L.c>a.sma50?'über':'unter'} der SMA50 ($${f(a.sma50)}).</p>
+  <p><b>MOMENTUM ·</b> RSI ${a.rsi.toFixed(0)}, MFI ${a.mfi.toFixed(0)}, OBV über 20 Tage ${a.obv>0?'positiv':'negativ'}.</p>
+  <p><b>MARKEN ·</b> ${s?`Nächste Stütze bei <span class="g">$${f(s.p)}</span>.`:'Keine Unterstützung darunter.'} ${r?`Nächster Widerstand bei <span class="r">$${f(r.p)}</span>.`:'Kein Widerstand darüber.'}</p></div>
+  <div class="card"><h3>Mission Control</h3><div class="dials">
+  ${dial('RSI',a.rsi.toFixed(0),a.rsi/100,a.rsi>=50&&a.rsi<=70?'g':a.rsi<40?'r':'y')}${dial('MFI',a.mfi.toFixed(0),a.mfi/100,a.mfi>50?'g':'r')}
+  ${dial('FLOW',flow[0],{g:.8,y:.5,r:.2}[flow[1]],flow[1])}${dial('SURGE',a.surge.toFixed(1)+'x',a.surge/3,a.surge>=1.5?'g':'m')}
+  ${dial('SMA20',L.c>a.sma20?'↑':'↓',.5+(L.c/a.sma20-1)*4,L.c>a.sma20?'g':'r')}${dial('SMA50',L.c>a.sma50?'↑':'↓',.5+(L.c/a.sma50-1)*2,L.c>a.sma50?'g':'r')}
+  ${dial('ATR',a.atrPct.toFixed(1)+'%',a.atrPct/15,a.atrPct>8?'r':'m')}${dial('OBV',a.obv>0?'+':'−',a.obv>0?.75:.25,a.obv>0?'g':'r')}</div></div>
+  <div class="card"><h3>Level-Leiter</h3>${[...a.res].reverse().map(k=>lvl(k,'r','↑')).join('')}<div class="lv now"><b>● $${f(L.c)}</b><span>aktuell</span></div>${a.sup.map(k=>lvl(k,'g','↓')).join('')}</div>`;
+}
+function chips(){$('list').innerHTML='';for(const s of list){const b=document.createElement('button');b.textContent=s;b.onclick=()=>load(s);$('list').appendChild(b)}}
+async function load(s){
+  const key=$('key').value.trim();
+  if(!key)return say('Bitte zuerst den API-Key eintragen.');
+  if(!s)return;
+  say('Lade '+s+' …');$('out').innerHTML='';
+  try{
+    const r=await fetch('https://api.twelvedata.com/time_series?'+new URLSearchParams({symbol:s,interval:'1day',outputsize:'250',order:'ASC',apikey:key}));
+    const j=await r.json();
+    if(j.status==='error'||!j.values)throw new Error(j.message||'Keine Daten.');
+    render(s,j.values.map(x=>({t:x.datetime,o:+x.open,h:+x.high,l:+x.low,c:+x.close,v:+x.volume||0})));
+    say('');if(!list.includes(s)){list.unshift(s);list=list.slice(0,12);store.set('list',JSON.stringify(list));chips()}
+  }catch(e){say('Fehler: '+e.message)}
+}
+function parseCSV(t){
+  const rows=t.trim().split(/\r?\n/).map(l=>l.split(',').map(x=>x.replace(/"/g,'').trim()));
+  const h=rows.shift().map(x=>x.toLowerCase()),col=(...n)=>h.findIndex(x=>n.includes(x));
+  const i=[col('time','date','datetime'),col('open'),col('high'),col('low'),col('close'),col('volume')];
+  if(i.some(x=>x<0))throw new Error('Spalten fehlen: time, open, high, low, close, volume.');
+  return rows.map(r=>{const raw=r[i[0]],t=/^\d{9,}$/.test(raw)?new Date(raw*1000).toISOString().slice(0,10):raw.slice(0,10);
+    return {t,o:+r[i[1]],h:+r[i[2]],l:+r[i[3]],c:+r[i[4]],v:+r[i[5]]}}).filter(x=>x.c>0).sort((a,b)=>a.t<b.t?-1:1);
+}
+$('key').value=store.get('key')||'';
+$('save').onclick=()=>{store.set('key',$('key').value.trim());say('Key auf diesem Gerät gespeichert.')};
+$('go').onclick=()=>load($('sym').value.trim().toUpperCase());
+$('sym').onkeydown=e=>{if(e.key==='Enter')$('go').click()};
+$('csv').onchange=async e=>{const file=e.target.files[0];if(!file)return;
+  try{render(file.name.replace(/\.csv$/i,''),parseCSV(await file.text()));say('')}catch(x){$('out').innerHTML='';say('Fehler: '+x.message)}};
+chips();
+</script>
+</body></html>
