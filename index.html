@@ -1,51 +1,67 @@
 <!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">
-<title>Ticker Dashboard</title>
+<title>Ticker Dashboard · Daily</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0 auto;max-width:720px;background:#08090b;color:#eceef2;font:15px -apple-system,system-ui,sans-serif;
-padding:calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 20px)}
-input,button{font:inherit;font-size:16px;background:#111318;color:#eceef2;border:1px solid #23262e;border-radius:10px;padding:10px 12px}
-input{min-width:0;flex:1}button{cursor:pointer}
+body{margin:0 auto;max-width:740px;background:#08090b;color:#eceef2;font:15px -apple-system,system-ui,sans-serif;
+padding:calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 28px)}
+input,button,select{font:inherit;font-size:15px;background:#111318;color:#eceef2;border:1px solid #23262e;border-radius:10px;padding:10px 12px}
+input,select{min-width:0;flex:1}button{cursor:pointer}
 #go{background:#0f2a1c;border-color:#1f6b43;color:#3ee089;font-weight:600}
-.row{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.btn-s{padding:7px 10px;font-size:12px;border-radius:8px;background:#15181e;border-color:#262a34}
+.row{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;align-items:center}
 details{color:#7d838f;font-size:13px;margin-bottom:6px}
 .card{background:linear-gradient(180deg,#121419,#0e1014);border:1px solid #20232b;border-radius:16px;padding:14px;margin-top:10px}
-h3{margin:0 0 10px;font-size:11px;letter-spacing:.12em;color:#8b919c;text-transform:uppercase}
+h3{margin:0 0 10px;font-size:11px;letter-spacing:.12em;color:#8b919c;text-transform:uppercase;display:flex;justify-content:space-between;align-items:center}
 .mono,b,.px{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 .px{font-size:36px;font-weight:700;letter-spacing:-1px}
-small{color:#7d838f;display:block;font-size:11px;letter-spacing:.06em}
-.g{color:#3ee089}.r{color:#ff5d62}.y{color:#f5b535}.m{color:#8b919c}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+small{color:#7d838f;display:block;font-size:11px;letter-spacing:.05em}
+.g{color:#3ee089}.r{color:#ff5d62}.y{color:#f5b535}.m{color:#8b919c}.b{color:#4c9dff}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.stats div{border-left:2px solid #20232b;padding-left:8px}
 .dials{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .dials div{background:#15181e;border-radius:10px;padding:8px 2px;text-align:center}
 .push{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .push span{display:block;background:#15181e;border-radius:8px;padding:8px;margin-top:6px;font-size:12px}
 .push i{display:block;height:3px;border-radius:2px;margin-top:6px;background:currentColor}
 .story p{margin:8px 0;line-height:1.55;color:#aeb4bf}.story h2{margin:0;font-size:19px}
-.lv{display:flex;justify-content:space-between;padding:9px 12px;border-radius:8px;margin-top:6px}
+.lv{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:8px;margin-top:6px;font-size:13px}
 .lv.r{background:#24131a}.lv.g{background:#0f2119}.lv.now{background:#1a1d24;color:#eceef2}
 svg{width:100%;height:auto;display:block}
 .tabs{display:flex;gap:6px;margin-bottom:8px}.tabs button{padding:5px 12px;font-size:12px;border-radius:8px}.tabs button.on{background:#20242d;border-color:#3a404d}
-.stats div{border-left:2px solid #20232b;padding-left:8px}
-.orb{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.orb b{color:#4c9dff}
 .bar{position:relative;height:14px;border-radius:4px;background:linear-gradient(90deg,#4a1c22 0 35%,#242833 35% 65%,#15472e 65%)}
 .bar i{position:absolute;top:-3px;width:3px;height:20px;background:#eceef2;border-radius:2px}
 .gates{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
-.gate{font-size:11px;padding:4px 8px;border-radius:999px;background:#2a1b12;border:1px solid #6b451c;color:#f5b535}
+.gate{font-size:11px;padding:4px 9px;border-radius:999px;background:#2a1b12;border:1px solid #6b451c;color:#f5b535}
+.gate.red{background:#261316;border-color:#6e242a;color:#ff5d62}
+.badge{font-size:10px;padding:3px 7px;border-radius:6px;background:#1a1d24;color:#aeb4bf;letter-spacing:.06em;text-transform:uppercase}
+.risk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.risk-grid label{font-size:11px;color:#7d838f;display:block;margin-bottom:4px}
+.risk-grid input,.risk-grid select{width:100%;padding:7px 9px;font-size:14px}
+.risk-out{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:#15181e;padding:10px;border-radius:10px}
+.pillar{margin-top:7px}
+.pillar-h{display:flex;justify-content:space-between;font-size:13px;margin-bottom:3px}
+.pillar-b{height:5px;background:#1a1d24;border-radius:3px;overflow:hidden}
+.pillar-b i{display:block;height:100%;border-radius:3px}
 </style></head><body>
 <div class="row"><input id="key" type="password" placeholder="Twelve Data API-Key" autocomplete="off"><button id="save">Speichern</button></div>
-<div class="row"><input id="fkey" type="password" placeholder="Finnhub-Key für News (optional)" autocomplete="off"></div>
+<div class="row"><input id="fkey" type="password" placeholder="Finnhub-Key für News & Earnings (optional)" autocomplete="off"></div>
 <div class="row"><input id="sym" placeholder="Ticker, z. B. ASTS" autocapitalize="characters"><button id="go">Laden</button></div>
 <div class="row" id="list"></div>
-<details><summary>CSV statt API (Spalten: time/date, open, high, low, close, volume)</summary><input type="file" id="csv" accept=".csv,text/csv"></details>
+<details><summary>CSV statt API (Spalten: time/date, open, high, low, close, volume)</summary><input type="file" id="csv" accept=".csv,text/csv" style="margin-top:6px;width:100%"></details>
 <div id="msg" class="card" hidden></div>
 <div id="out"></div>
+<div id="logCard" class="card" hidden>
+  <h3><span>Scan-Log (Kalibrierung)</span><span><button class="btn-s" id="expCsv">CSV</button> <button class="btn-s" id="clrLog">Leeren</button></span></h3>
+  <div id="logList"></div>
+</div>
 <script>
 // ---- Rechenlogik (Daily-Basis) ----
 const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:0;
 function wilder(a,n){if(!a.length)return 0;let v=avg(a.slice(0,Math.min(n,a.length)));for(let i=n;i<a.length;i++)v=(v*(n-1)+a[i])/n;return v}
+function findLe(arr,target){let best=null;for(const x of arr){if(x.t<=target)best=x;else break}return best}
+
 function analyzeDaily(b,spy){
   if(b.length<60)throw new Error('Mindestens 60 Tageskerzen nötig.');
   const c=b.map(x=>x.c),n=b.length,last=b[n-1],prev=b[n-2];
@@ -75,6 +91,7 @@ function analyzeDaily(b,spy){
   const running=last.t===ny.slice(0,10)&&ny.slice(11)<'16:00';
   const vi=running?Math.max(1,n-2):n-1;
   const av=avg(b.slice(Math.max(0,vi-20),vi).map(x=>x.v));
+  const avgDollarVol=avg(b.slice(Math.max(0,vi-20),vi).map(x=>x.v*x.c));
   const surge=av?b[vi].v/av:0;
 
   const piv=[];
@@ -106,17 +123,25 @@ function analyzeDaily(b,spy){
   const sig=ema(macd,9);
   const hist=macd[n-1]-sig[n-1];
 
+  // Robustes SPY-Kalender-Alignment (nächstliegender Handelstag <= Datum)
   let rs=null;
   if(spy&&spy.length){
     const idx=Math.max(0,n-21);
-    const m=new Map(spy.map(x=>[x.t,x.c]));
-    const x=m.get(last.t),y=m.get(b[idx].t);
-    if(x&&y&&c[idx])rs=(last.c/c[idx]-x/y)*100;
+    const sx=findLe(spy,last.t),sy=findLe(spy,b[idx].t);
+    if(sx&&sy&&sy.c&&c[idx])rs=(last.c/c[idx]-sx.c/sy.c)*100;
   }
 
   const roomAtr=res[0]?(res[0].p-last.c)/(atr||1):3;
-  const riskAtr=sup[0]?Math.max(0.5,(last.c-sup[0].p)/(atr||1)):1.5;
+  const riskAtrRaw=sup[0]?(last.c-sup[0].p)/(atr||1):1.5;
+  const riskAtr=Math.max(0.5,Math.min(2.5,riskAtrRaw));
   const rr=roomAtr/riskAtr;
+  const stopAtr=Math.max(0.01,last.c-1.5*atr);
+  const stopPiv=sup[0]?sup[0].p*0.995:stopAtr;
+
+  // Regime-Erkennung
+  const trendUp=last.c>sma20&&sma20>sma50&&sma20>sma20Prev;
+  const trendDn=last.c<sma20&&sma20<sma50;
+  const regime=atrPct>10?'High-Vol / Spike':trendUp?'Aufwärtstrend':trendDn?'Abwärtstrend':'Range / Übergang';
 
   const pillars=[
     {name:'Trend',max:25,pts:(last.c>sma20?8:0)+(sma20>sma50?9:0)+(sma20>sma20Prev?4:0)+(extAtr<=2.5?4:0)},
@@ -126,25 +151,26 @@ function analyzeDaily(b,spy){
   ];
 
   const checks=[
-    ['Kurs über SMA20',last.c>sma20,8,'Trend'],
-    ['SMA20 > SMA50',sma20>sma50,9,'Trend'],
-    ['Nicht extrem überdehnt (≤2.5 ATR)',extAtr<=2.5,4,'Trend'],
-    ['MACD über Signal',hist>0,7,'Momentum & RS'],
-    ['RSI konstruktiv (48–72)',rsi>=48&&rsi<=72,8,'Momentum & RS'],
-    ['OBV-Trend positiv',obvDelta>0&&obvSlope,9,'Fluss & Vol'],
-    ['Volumen-Bestätigung',surge>=1.3&&b[vi].c>=b[vi-1].c,8,'Fluss & Vol'],
-    ['Platz ≥ 1.5 ATR zum Widerstand',roomAtr>=1.5,10,'Struktur & CRV'],
-    ['CRV-Proxy ≥ 1.8',rr>=1.8,9,'Struktur & CRV']
+    [`Kurs ${last.c>sma20?'über':'unter'} SMA20 ($${f(sma20)})`,last.c>sma20,8,'Trend'],
+    [`SMA20 ${sma20>sma50?'>':'≤'} SMA50`,sma20>sma50,9,'Trend'],
+    [`Abstand SMA20: ${extAtr.toFixed(1)} ATR (≤2.5)`,extAtr<=2.5,4,'Trend'],
+    [`MACD ${hist>0?'über':'unter'} Signallinie`,hist>0,7,'Momentum & RS'],
+    [`RSI ${rsi.toFixed(0)} (Ziel 48–72)`,rsi>=48&&rsi<=72,8,'Momentum & RS'],
+    [`OBV 20T ${obvDelta>0&&obvSlope?'steigend':'schwach'}`,obvDelta>0&&obvSlope,9,'Fluss & Vol'],
+    [`Vol Surge ${surge.toFixed(2)}x (${b[vi].c>=b[vi-1].c?'Up':'Down'})`,surge>=1.3&&b[vi].c>=b[vi-1].c,8,'Fluss & Vol'],
+    [`Platz ${roomAtr.toFixed(1)} ATR (≥1.5)`,roomAtr>=1.5,10,'Struktur & CRV'],
+    [`CRV-Proxy ${rr.toFixed(2)} (≥1.8)`,rr>=1.8,9,'Struktur & CRV']
   ];
-  if(rs!==null)checks.push(['Stärker als SPY (20T)',rs>0,10,'Momentum & RS']);
+  if(rs!==null)checks.push([`RS 20T vs SPY: ${(rs>0?'+':'')+rs.toFixed(1)}%`,rs>0,10,'Momentum & RS']);
 
   let score=pillars.reduce((s,p)=>s+p.pts,0);
   const gates=[];
-  if(extAtr>3.0){score=Math.min(score,62);gates.push('Überdehnt (>3 ATR)');}
-  if(roomAtr<0.8){score=Math.min(score,58);gates.push('Kaum Platz (<0.8 ATR)');}
-  if(atrPct>12)gates.push('Sehr hohe Volatilität');
+  if(extAtr>3.0){score=Math.min(score,62);gates.push(['Überdehnt (>3 ATR)','y']);}
+  if(roomAtr<0.8){score=Math.min(score,58);gates.push(['Kaum Platz (<0.8 ATR)','y']);}
+  if(atrPct>12){gates.push(['Sehr hohe Vola (>12%)','r']);}
+  if(avgDollarVol>0&&avgDollarVol<2e6){gates.push(['Dünne Liquidität (<$2M/T)','r']);}
 
-  return {running,last,chg:(last.c/prev.c-1)*100,rsi,atrPct,mfi,obv:obvDelta,sma20,sma50,surge,sup,res,checks,pillars,gates,score,rs,rr,roomAtr};
+  return {running,last,chg:(last.c/prev.c-1)*100,rsi,atr,atrPct,mfi,obv:obvDelta,sma20,sma50,surge,avgDollarVol,sup,res,checks,pillars,gates,score,rs,rr,roomAtr,extAtr,stopAtr,stopPiv,regime};
 }
 // ---- News (separater Risiko-/Event-Filter) ----
 const DIL=/\b(public offering|registered direct|private placement|at-the-market|ATM (program|offering)|shelf (registration|offering)|dilut\w*|convertible (senior )?notes|reverse (stock )?split|going concern|delisting|bankruptcy|(announces|prices|pricing of).{0,40}offering)\b/i;
@@ -183,17 +209,21 @@ function intraChart(q){
   d.forEach((x,i)=>{const m=i*w+w/2,col=x.c>=x.o?'#3ee089':'#ff5d62',h=x.v/vm*42;
     s+=`<line x1="${m}" x2="${m}" y1="${y(x.h)}" y2="${y(x.l)}" stroke="${col}"/><rect x="${m-w*.36}" y="${y(Math.max(x.o,x.c))}" width="${w*.72}" height="${Math.max(1,Math.abs(y(x.o)-y(x.c)))}" fill="${col}"/><rect x="${m-w*.36}" y="${282-h}" width="${w*.72}" height="${h}" fill="${col}" opacity=".5"/>`});
   s+=`<polyline fill="none" stroke="#4c9dff" stroke-width="1.6" points="${vwap.map((p,i)=>(i*w+w/2)+','+y(p)).join(' ')}"/>`;
-  return `<svg viewBox="0 0 400 300" role="img" aria-label="5-Minuten-Kerzen mit VWAP und Opening Range">${s}</svg><small><span style="color:#4c9dff">━ VWAP ${f(q.v)}</span> · Opening Range 15 Min · ${esc(q.day)}</small>`;
+  return `<svg viewBox="0 0 400 300" role="img" aria-label="5-Minuten-Kerzen">${s}</svg><small><span class="b">━ VWAP ${f(q.v)}</span> · Opening Range 15 Min · ${esc(q.day)} (nur Execution)</small>`;
 }
 function tab(n){for(const i of [0,1]){const e=document.getElementById('c'+i);if(e)e.hidden=i!==n;const t=document.getElementById('t'+i);if(t)t.className=i===n?'on':''}}
-// ---- Oberfläche ----
+// ---- Oberfläche & Helpers ----
 const $=id=>document.getElementById(id);
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 let list=[];try{list=JSON.parse(store.get('list'))||[]}catch(e){}
+let scanLog=[];try{scanLog=JSON.parse(store.get('scanLog'))||[]}catch(e){}
 const esc=s=>String(s).replace(/[&<>"]/g,m=>'&#'+m.charCodeAt(0)+';');
 const say=t=>{$('msg').hidden=!t;$('msg').textContent=t||''};
 const f=x=>Number(x).toFixed(x<1?4:2);
 const big=x=>new Intl.NumberFormat('de-DE',{notation:'compact',maximumFractionDigits:1}).format(x);
+const HEX={g:'#3ee089',y:'#f5b535',r:'#ff5d62',m:'#8b919c'};
+const clamp=x=>Math.max(0,Math.min(1,x));
+
 function chart(b,a){
   const v=b.slice(-60),start=b.length-v.length,c=b.map(x=>x.c);
   const sma=(n)=>v.map((_,i)=>avg(c.slice(Math.max(0,start+i-n+1),start+i+1)));
@@ -210,64 +240,140 @@ function chart(b,a){
   const tag=(p,col,fill)=>`<rect x="354" y="${y(p)-8}" width="46" height="16" rx="4" fill="${fill}"/><text x="377" y="${y(p)+3.5}" fill="${col}" font-size="9.5" text-anchor="middle" font-family="monospace">${f(p)}</text>`;
   for(const [k,col] of lv)s+=`<line x1="0" x2="354" y1="${y(k.p)}" y2="${y(k.p)}" stroke="${col}" stroke-dasharray="4 4" opacity=".7"/>`+tag(k.p,col,'#15181e');
   s+=tag(a.last.c,'#08090b','#eceef2');
-  return `<svg viewBox="0 0 400 328" role="img" aria-label="Tageskerzen mit Volumen">${s}</svg><small><span style="color:#4c9dff">━ SMA20</span> &nbsp;<span style="color:#f5b535">━ SMA50</span></small>`;
+  return `<svg viewBox="0 0 400 328" role="img" aria-label="Tageskerzen mit Volumen">${s}</svg><small><span class="b">━ SMA20</span> &nbsp;<span class="y">━ SMA50</span></small>`;
 }
-const HEX={g:'#3ee089',y:'#f5b535',r:'#ff5d62',m:'#8b919c'};
-const clamp=x=>Math.max(0,Math.min(1,x));
 function gauge(score,col,word){
   const pt=(t,r)=>[100-r*Math.cos(Math.PI*t),100-r*Math.sin(Math.PI*t)];
   let s='';
   for(let i=0;i<40;i++){const t=(i+.5)/40,[x1,y1]=pt(t,78),[x2,y2]=pt(t,90);
     s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${t<.4?HEX.r:t<.65?HEX.y:HEX.g}" stroke-width="4" opacity="${t<=score/100?1:.18}"/>`}
   const [nx,ny]=pt(score/100,72),[ix,iy]=pt(score/100,56);
-  return `<svg viewBox="0 0 200 112" style="max-width:300px;margin:auto" role="img" aria-label="Score ${score}">${s}<line x1="${ix}" y1="${iy}" x2="${nx}" y2="${ny}" stroke="#eceef2" stroke-width="2.5" stroke-linecap="round"/>
+  return `<svg viewBox="0 0 200 112" style="max-width:290px;margin:auto" role="img" aria-label="Score ${score}">${s}<line x1="${ix}" y1="${iy}" x2="${nx}" y2="${ny}" stroke="#eceef2" stroke-width="2.5" stroke-linecap="round"/>
   <text x="100" y="90" text-anchor="middle" font-size="34" font-weight="700" font-family="monospace" fill="${HEX[col]}">${score}</text><text x="100" y="106" text-anchor="middle" font-size="10" letter-spacing="2" fill="${HEX[col]}">${word.toUpperCase()}</text></svg>`;
 }
 function dial(name,val,t,col){
   const a=Math.PI*(1.25-1.5*clamp(t)),C=2*Math.PI*18;
-  return `<div><small>${name}</small><svg viewBox="0 0 48 44" style="max-width:56px;margin:auto"><circle cx="24" cy="23" r="18" fill="none" stroke="#242833" stroke-width="4" stroke-dasharray="${C*.75} ${C}" transform="rotate(135 24 23)"/>
+  return `<div><small>${name}</small><svg viewBox="0 0 48 44" style="max-width:54px;margin:auto"><circle cx="24" cy="23" r="18" fill="none" stroke="#242833" stroke-width="4" stroke-dasharray="${C*.75} ${C}" transform="rotate(135 24 23)"/>
   <circle cx="24" cy="23" r="18" fill="none" stroke="${HEX[col]}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${C*.75*clamp(t)} ${C}" transform="rotate(135 24 23)"/>
-  <line x1="24" y1="23" x2="${24+11*Math.cos(a)}" y2="${23-11*Math.sin(a)}" stroke="${HEX[col]}" stroke-width="2"/><circle cx="24" cy="23" r="2.5" fill="${HEX[col]}"/></svg><b class="${col}" style="font-size:12px">${val}</b></div>`;
+  <line x1="24" y1="23" x2="${24+11*Math.cos(a)}" y2="${23-11*Math.sin(a)}" stroke="${HEX[col]}" stroke-width="2"/><circle cx="24" cy="23" r="2.5" fill="${HEX[col]}"/></svg><b class="${col}" style="font-size:11.5px">${val}</b></div>`;
+}
+
+let currentSnap=null;
+function calcRisk(){
+  if(!currentSnap)return;
+  const acct=+$('rAcct').value||0,rp=+$('rPct').value||0,mode=$('rStop').value;
+  const entry=currentSnap.price;
+  const stop=mode==='piv'?currentSnap.stopPiv:currentSnap.stopAtr;
+  const riskPerShare=Math.max(0.01,entry-stop);
+  const maxRisk=acct*(rp/100);
+  const shares=Math.floor(maxRisk/riskPerShare);
+  const posVal=shares*entry;
+  const target=currentSnap.res?currentSnap.res:entry+2*riskPerShare;
+  const crv=(target-entry)/riskPerShare;
+  $('rShares').textContent=shares>0?shares:'–';
+  $('rVal').textContent=shares>0?'$'+big(posVal):'–';
+  $('rStopPx').textContent='$'+f(stop);
+  $('rCrv').textContent=crv.toFixed(2)+'R';
+  $('rCrv').className=crv>=1.8?'g':crv>=1.2?'y':'r';
+  store.set('rAcct',acct);store.set('rPct',rp);
+}
+function renderLog(){
+  const card=$('logCard'),el=$('logList');
+  if(!scanLog.length){card.hidden=true;return}
+  card.hidden=false;
+  el.innerHTML=scanLog.slice(0,8).map(x=>`<div class="lv now" style="padding:7px 10px;font-size:12px"><span><b>${esc(x.sym)}</b> · ${esc(x.d)} · $${f(x.price)}</span><span class="mono ${x.score>=65?'g':x.score>=40?'y':'r'}"><b>${x.score}</b> · CRV ${x.rr.toFixed(1)} · ${esc(x.gates||'OK')}</span></div>`).join('');
 }
 function render(sym,b,extra={}){
   const a=analyzeDaily(b,extra.spy);
   const nw=extra.news?rate(extra.news):null;
   const ed=extra.earn;
   const days=ed?Math.round((Date.parse(ed+'T00:00:00Z')-Date.parse(new Date().toISOString().slice(0,10)+'T00:00:00Z'))/864e5):null;
-  const warn=(nw&&nw.dil?'<div class="lv r"><b>⚠ Verwässerungs-/Risiko-Meldung im Feed (Score unberührt)</b></div>':'')
+  const warn=(nw&&nw.dil?'<div class="lv r"><b>⚠ Verwässerungs-/Risiko-Meldung (Score unberührt)</b></div>':'')
     +(ed!==null&&days!==null?`<div class="lv ${days<=7?'r':'now'}"><b>Earnings: ${esc(ed)} (in ${days} T)</b></div>`:'');
-  const pillarsHtml=a.pillars.map(p=>`<div style="display:flex;justify-content:space-between;margin-top:6px"><span class="m">${p.name}</span><b>${p.pts}/${p.max}</b></div>`).join('');
-  const gatesHtml=a.gates.length?`<div class="gates">${a.gates.map(g=>`<span class="gate">Gate: ${esc(g)}</span>`).join('')}</div>`:'';
-  const newsCard=nw?`<div class="card"><h3>News · letzte 7 Tage (separat)</h3>${nw.items.map(x=>`<div style="padding:8px 0;border-top:1px solid #20232b"><b class="${x.tag>0?'g':x.tag<0?'r':'m'}">${x.tag>0?'▲':x.tag<0?'▼':'•'}</b> ${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener" style="color:#eceef2">${esc(x.h)}</a>`:esc(x.h)}<small>${esc(x.src)} · ${esc(x.d)}</small></div>`).join('')||'<span class="m">Keine Meldungen gefunden.</span>'}</div>`:'';
+  const pillarsHtml=a.pillars.map(p=>{
+    const pct=Math.round(p.pts/p.max*100),c=pct>=70?HEX.g:pct>=45?HEX.y:HEX.r;
+    return `<div class="pillar"><div class="pillar-h"><span class="m">${p.name}</span><b>${p.pts}/${p.max}</b></div><div class="pillar-b"><i style="width:${pct}%;background:${c}"></i></div></div>`;
+  }).join('');
+  const gatesHtml=a.gates.length?`<div class="gates">${a.gates.map(g=>`<span class="gate ${g[1]==='r'?'red':''}">Gate: ${esc(g[0])}</span>`).join('')}</div>`:'';
+  const newsStatus=nw?`${nw.pts>0?'+':''}${nw.pts}`:(extra.newsErr?'Feed N/A':'aus');
+  const newsCard=nw?`<div class="card"><h3>News · letzte 7 Tage (separat)</h3>${nw.items.map(x=>`<div style="padding:8px 0;border-top:1px solid #20232b"><b class="${x.tag>0?'g':x.tag<0?'r':'m'}">${x.tag>0?'▲':x.tag<0?'▼':'•'}</b> ${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener" style="color:#eceef2">${esc(x.h)}</a>`:esc(x.h)}<small>${esc(x.src)} · ${esc(x.d)}</small></div>`).join('')||'<span class="m">Keine Finnhub-Meldungen (bei Micro-Caps oft keine Abdeckung).</span>'}</div>`:'';
   const col=a.score>=65?'g':a.score>=40?'y':'r';
   const word=a.score>=65?'Bullisch':a.score>=40?'Gemischt':'Bärisch';
   const L=a.last,flow=a.obv>0&&a.mfi>50?['Akku','g']:a.obv<0&&a.mfi<50?['Distrib','r']:['Neutral','y'];
-  const side=(on,c)=>a.checks.filter(x=>!!x[1]===on).map(x=>`<span><div class="m">${x[0]}</div><i class="${c}" style="width:${Math.min(100,x[2]*9)}%"></i></span>`).join('')||'<span class="m">–</span>';
+  const side=(on,c)=>a.checks.filter(x=>!!x[1]===on).map(x=>`<span><div class="m">${esc(x[0])}</div><i class="${c}" style="width:${Math.min(100,x[2]*9)}%"></i></span>`).join('')||'<span class="m">–</span>';
   const s=a.sup[0],r=a.res[0];
   const title=a.gates.length?'Setup gedeckelt':a.score>=65?'Trend intakt':a.score>=40?'Noch unentschieden':'Unter Druck';
   const lvl=(k,c,ar)=>`<div class="lv ${c}"><b>${ar} $${f(k.p)}</b><span class="mono">×${k.n} · ${((k.p/L.c-1)*100).toFixed(1)}%</span></div>`;
   const q=session(extra.intra);
-  const chartCard=q?`<div class="card"><div class="tabs"><button id="t0" class="on" onclick="tab(0)">5 Min</button><button id="t1" onclick="tab(1)">Tag</button></div><div id="c0">${intraChart(q)}</div><div id="c1" hidden>${chart(b,a)}</div></div>`:`<div class="card">${chart(b,a)}</div>`;
-  const flowCard=`<div class="card"><h3>Volumenfluss</h3><b class="${flow[1]}">${a.obv>0&&a.mfi>50?'Akkumulation':a.obv<0&&a.mfi<50?'Distribution':'Neutral'}</b><div class="bar" style="margin:10px 0"><i style="left:${Math.max(0,Math.min(99,a.mfi))}%"></i></div><small>MFI ${a.mfi.toFixed(0)} · OBV 20T ${big(a.obv)}</small></div>`;
-  $('out').innerHTML=`<div class="card"><div style="display:flex;justify-content:space-between"><b style="font-size:20px">${esc(sym)}</b><small>1D · ${esc(L.t)}${a.running?' · Tag läuft':''}</small></div>
-  <span class="px">$${f(L.c)}</span> <b class="${a.chg>=0?'g':'r'}">${a.chg>=0?'↑ +':'↓ '}${a.chg.toFixed(2)}%</b>
-  <div class="stats"><div><small>ATR</small><b>${a.atrPct.toFixed(1)}%</b></div><div><small>CRV-PROXY</small><b>${a.rr.toFixed(2)}</b></div><div><small>VOL SURGE</small><b>${a.surge.toFixed(2)}x</b></div><div><small>PLATZ</small><b>${a.roomAtr.toFixed(1)} ATR</b></div></div></div>
+  // 1D (Tag) ist jetzt standardmäßig aktiv
+  const chartCard=q?`<div class="card"><div class="tabs"><button id="t0" class="on" onclick="tab(0)">Tag (1D)</button><button id="t1" onclick="tab(1)">5 Min</button></div><div id="c0">${chart(b,a)}</div><div id="c1" hidden>${intraChart(q)}</div></div>`:`<div class="card"><h3>Tageschart (1D)</h3>${chart(b,a)}</div>`;
+  const flowCard=`<div class="card"><h3>Volumenfluss</h3><b class="${flow[1]}">${a.obv>0&&a.mfi>50?'Akkumulation':a.obv<0&&a.mfi<50?'Distribution':'Neutral'}</b><div class="bar" style="margin:10px 0"><i style="left:${Math.max(0,Math.min(99,a.mfi))}%"></i></div><small>MFI ${a.mfi.toFixed(0)} · OBV 20T ${big(a.obv)} · Ø $ Vol ${big(a.avgDollarVol)}</small></div>`;
+  const defAcct=store.get('rAcct')||'10000',defPct=store.get('rPct')||'1';
+  currentSnap={sym,d:L.t,price:L.c,score:a.score,rr:a.rr,atrPct:a.atrPct,roomAtr:a.roomAtr,rs:a.rs,stopAtr:a.stopAtr,stopPiv:a.stopPiv,res:r?r.p:null,gates:a.gates.map(x=>x[0]).join('; ')};
+
+  $('out').innerHTML=`<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:21px">${esc(sym)}</b><span class="badge">${esc(a.regime)} · 1D ${esc(L.t)}${a.running?' (läuft)':''}</span></div>
+    <span class="px">$${f(L.c)}</span> <b class="${a.chg>=0?'g':'r'}">${a.chg>=0?'↑ +':'↓ '}${a.chg.toFixed(2)}%</b>
+    <div class="stats">
+      <div><small>ATR</small><b>${a.atrPct.toFixed(1)}%</b></div>
+      <div><small>Ø $ VOL</small><b>$${big(a.avgDollarVol)}</b></div>
+      <div><small>VOL SURGE</small><b>${a.surge.toFixed(2)}x</b></div>
+      <div><small>PLATZ</small><b>${a.roomAtr.toFixed(1)} ATR</b></div>
+    </div>
+  </div>
   ${chartCard}
-  <div class="card"><h3>Daily Setup-Check</h3>${gauge(a.score,col,word)}${gatesHtml}<div style="margin-bottom:10px">${pillarsHtml}<div style="display:flex;justify-content:space-between;margin-top:6px"><span class="m">News-Stimmung</span><b>${nw?(nw.pts>0?'+':'')+nw.pts:'aus'}</b></div>${warn}</div><div class="push"><div><small class="r">↓ DAGEGEN</small><div class="r">${side(false,'r')}</div></div><div><small class="g">↑ DAFÜR</small><div class="g">${side(true,'g')}</div></div></div></div>
+  <div class="card">
+    <h3><span>Daily Setup-Check</span><button class="btn-s" id="saveSnap">+ In Log</button></h3>
+    ${gauge(a.score,col,word)}${gatesHtml}
+    <div style="margin-bottom:12px">${pillarsHtml}<div style="display:flex;justify-content:space-between;margin-top:8px;font-size:13px"><span class="m">News-Stimmung (separat)</span><b>${newsStatus}</b></div>${warn}</div>
+    <div class="push"><div><small class="r">↓ DAGEGEN</small><div class="r">${side(false,'r')}</div></div><div><small class="g">↑ DAFÜR</small><div class="g">${side(true,'g')}</div></div></div>
+  </div>
+  <div class="card">
+    <h3>Risiko & Positionsgröße</h3>
+    <div class="risk-grid">
+      <div><label>Konto ($)</label><input id="rAcct" type="number" value="${esc(defAcct)}" min="100" step="100"></div>
+      <div><label>Risiko (%)</label><input id="rPct" type="number" value="${esc(defPct)}" min="0.1" max="5" step="0.1"></div>
+      <div><label>Stop-Logik</label><select id="rStop"><option value="atr">1.5× ATR</option><option value="piv">Pivot-Support</option></select></div>
+    </div>
+    <div class="risk-out">
+      <div><small>STÜCK</small><b id="rShares">–</b></div>
+      <div><small>POSITION</small><b id="rVal">–</b></div>
+      <div><small>STOP</small><b id="rStopPx" class="r">–</b></div>
+      <div><small>ZIEL-CRV</small><b id="rCrv">–</b></div>
+    </div>
+  </div>
   ${newsCard}
   <div class="card story"><h3>Lagebild</h3><h2>${title}</h2>
-  <p><b>SETUP ·</b> Kurs $${f(L.c)}, ${L.c>a.sma20?'über':'unter'} der SMA20 ($${f(a.sma20)}) und ${L.c>a.sma50?'über':'unter'} der SMA50 ($${f(a.sma50)}).</p>
-  <p><b>MOMENTUM ·</b> RSI ${a.rsi.toFixed(0)}, MFI ${a.mfi.toFixed(0)}, OBV über 20 Tage ${a.obv>0?'positiv':'negativ'}.</p>
-  <p><b>MARKEN ·</b> ${s?`Nächste Stütze bei <span class="g">$${f(s.p)}</span>.`:'Keine Unterstützung darunter.'} ${r?`Nächster Widerstand bei <span class="r">$${f(r.p)}</span>.`:'Kein Widerstand darüber.'}</p></div>
+    <p><b>SETUP ·</b> Kurs $${f(L.c)}, ${L.c>a.sma20?'über':'unter'} der SMA20 ($${f(a.sma20)}, Abstand ${a.extAtr.toFixed(1)} ATR) und ${L.c>a.sma50?'über':'unter'} der SMA50 ($${f(a.sma50)}).</p>
+    <p><b>MOMENTUM ·</b> RSI ${a.rsi.toFixed(0)}, MFI ${a.mfi.toFixed(0)}, OBV über 20 Tage ${a.obv>0?'positiv':'negativ'}${a.rs!==null?`, RS 20T vs SPY ${(a.rs>0?'+':'')+a.rs.toFixed(1)}%`:''}.</p>
+    <p><b>MARKEN ·</b> ${s?`Nächste Stütze bei <span class="g">$${f(s.p)}</span>.`:'Keine Unterstützung darunter.'} ${r?`Nächster Widerstand bei <span class="r">$${f(r.p)}</span>.`:'Kein Widerstand darüber.'}</p>
+  </div>
   <div class="card"><h3>Signale</h3><div class="dials">
-  ${a.rs!==null?dial('SPY',(a.rs>0?'+':'')+a.rs.toFixed(0)+'%',.5+a.rs/40,a.rs>0?'g':'r'):''}${dial('RSI',a.rsi.toFixed(0),a.rsi/100,a.rsi>=48&&a.rsi<=72?'g':a.rsi<40?'r':'y')}${dial('MFI',a.mfi.toFixed(0),a.mfi/100,a.mfi>50?'g':'r')}${dial('CRV',a.rr.toFixed(1),a.rr/3,a.rr>=1.8?'g':a.rr>=1.2?'y':'r')}
-  ${dial('FLOW',flow[0],{g:.8,y:.5,r:.2}[flow[1]],flow[1])}${dial('SURGE',a.surge.toFixed(1)+'x',a.surge/3,a.surge>=1.3?'g':'m')}
-  ${dial('SMA20',L.c>a.sma20?'↑':'↓',.5+(L.c/a.sma20-1)*4,L.c>a.sma20?'g':'r')}${dial('SMA50',L.c>a.sma50?'↑':'↓',.5+(L.c/a.sma50-1)*2,L.c>a.sma50?'g':'r')}
-  ${dial('ATR',a.atrPct.toFixed(1)+'%',a.atrPct/15,a.atrPct>12?'r':'m')}${dial('OBV',a.obv>0?'+':'−',a.obv>0?.75:.25,a.obv>0?'g':'r')}</div></div>
+    ${a.rs!==null?dial('RS 20T',(a.rs>0?'+':'')+a.rs.toFixed(0)+'%',.5+a.rs/40,a.rs>0?'g':'r'):''}
+    ${dial('RSI',a.rsi.toFixed(0),a.rsi/100,a.rsi>=48&&a.rsi<=72?'g':a.rsi<40?'r':'y')}
+    ${dial('MFI',a.mfi.toFixed(0),a.mfi/100,a.mfi>50?'g':'r')}
+    ${dial('CRV',a.rr.toFixed(1),a.rr/3,a.rr>=1.8?'g':a.rr>=1.2?'y':'r')}
+    ${dial('FLOW',flow[0],{g:.8,y:.5,r:.2}[flow[1]],flow[1])}
+    ${dial('SURGE',a.surge.toFixed(1)+'x',a.surge/3,a.surge>=1.3?'g':'m')}
+    ${dial('SMA20',L.c>a.sma20?'↑':'↓',.5+(L.c/a.sma20-1)*4,L.c>a.sma20?'g':'r')}
+    ${dial('SMA50',L.c>a.sma50?'↑':'↓',.5+(L.c/a.sma50-1)*2,L.c>a.sma50?'g':'r')}
+    ${dial('ATR',a.atrPct.toFixed(1)+'%',a.atrPct/15,a.atrPct>12?'r':'m')}
+    ${dial('OBV',a.obv>0?'+':'−',a.obv>0?.75:.25,a.obv>0?'g':'r')}
+  </div></div>
   ${flowCard}
   <div class="card"><h3>Level-Leiter</h3>${[...a.res].reverse().map(k=>lvl(k,'r','↑')).join('')}<div class="lv now"><b>● $${f(L.c)}</b><span>aktuell</span></div>${a.sup.map(k=>lvl(k,'g','↓')).join('')}</div>`;
+
+  ['rAcct','rPct','rStop'].forEach(id=>$(id).addEventListener('input',calcRisk));
+  calcRisk();
+  $('saveSnap').onclick=()=>{
+    scanLog.unshift({...currentSnap,ts:new Date().toISOString().slice(0,16).replace('T',' ')});
+    scanLog=scanLog.slice(0,100);
+    store.set('scanLog',JSON.stringify(scanLog));
+    renderLog();
+    say(`${sym} im Scan-Log gespeichert.`);
+  };
 }
-function chips(){$('list').innerHTML='';for(const s of list){const b=document.createElement('button');b.textContent=s;b.onclick=()=>load(s);$('list').appendChild(b)}}
+function chips(){$('list').innerHTML='';for(const s of list){const b=document.createElement('button');b.className='btn-s';b.textContent=s;b.onclick=()=>load(s);$('list').appendChild(b)}}
 async function load(s){
   const key=$('key').value.trim();
   if(!key)return say('Bitte zuerst den API-Key eintragen.');
@@ -286,7 +392,7 @@ async function load(s){
     if(fk){
       const day=o=>new Date(Date.now()+o*864e5).toISOString().slice(0,10);
       const get=async(path,q)=>{const r=await fetch('https://finnhub.io/api/v1/'+path+'?'+new URLSearchParams({...q,token:fk}));if(!r.ok)throw 0;return r.json()};
-      try{const x=await get('company-news',{symbol:s,from:day(-7),to:day(0)});if(!Array.isArray(x))throw 0;extra.news=x}catch(e){miss.push('News')}
+      try{const x=await get('company-news',{symbol:s,from:day(-7),to:day(0)});if(!Array.isArray(x))throw 0;extra.news=x}catch(e){extra.newsErr=true;miss.push('News')}
       try{const x=await get('calendar/earnings',{symbol:s,from:day(0),to:day(100)});extra.earn=(x.earningsCalendar||[]).map(y=>y.date).sort()[0]||null}catch(e){miss.push('Earnings-Termin')}
     }
     render(s,conv(j.values),extra);
@@ -302,12 +408,20 @@ function parseCSV(t){
   return rows.map(r=>{const raw=r[i[0]],t=/^\d{9,}$/.test(raw)?new Date(raw*1000).toISOString().slice(0,10):raw.slice(0,10);
     return {t,o:+r[i[1]],h:+r[i[2]],l:+r[i[3]],c:+r[i[4]],v:+r[i[5]]}}).filter(x=>x.c>0).sort((a,b)=>a.t<b.t?-1:1);
 }
+$('expCsv').onclick=()=>{
+  if(!scanLog.length)return;
+  const cols=['ts','sym','d','price','score','rr','atrPct','roomAtr','rs','gates'];
+  const csv=[cols.join(','),...scanLog.map(r=>cols.map(c=>JSON.stringify(r[c]??'')).join(','))].join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  a.download='daily-scan-log.csv';a.click();
+};
+$('clrLog').onclick=()=>{scanLog=[];store.set('scanLog','[]');renderLog();};
 $('key').value=store.get('key')||'';$('fkey').value=store.get('fkey')||'';
 $('save').onclick=()=>{store.set('key',$('key').value.trim());store.set('fkey',$('fkey').value.trim());say('Key auf diesem Gerät gespeichert.')};
 $('go').onclick=()=>load($('sym').value.trim().toUpperCase());
 $('sym').onkeydown=e=>{if(e.key==='Enter')$('go').click()};
 $('csv').onchange=async e=>{const file=e.target.files[0];if(!file)return;
   try{render(file.name.replace(/\.csv$/i,''),parseCSV(await file.text()));say('')}catch(x){$('out').innerHTML='';say('Fehler: '+x.message)}};
-chips();
+chips();renderLog();
 </script>
 </body></html>
