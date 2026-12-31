@@ -5,7 +5,7 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0 auto;max-width:740px;background:#08090b;color:#eceef2;font:15px -apple-system,system-ui,sans-serif;
-padding:calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 28px)}
+padding:calc(env(safe-area-inset-top) + 22px) 12px calc(env(safe-area-inset-bottom) + 28px)}
 input,button,select{font:inherit;font-size:15px;background:#111318;color:#eceef2;border:1px solid #23262e;border-radius:10px;padding:10px 12px}
 input,select{min-width:0;flex:1}button{cursor:pointer}
 #go{background:#0f2a1c;border-color:#1f6b43;color:#3ee089;font-weight:600}
@@ -123,7 +123,6 @@ function analyzeDaily(b,spy){
   const sig=ema(macd,9);
   const hist=macd[n-1]-sig[n-1];
 
-  // Robustes SPY-Kalender-Alignment (nächstliegender Handelstag <= Datum)
   let rs=null;
   if(spy&&spy.length){
     const idx=Math.max(0,n-21);
@@ -138,7 +137,6 @@ function analyzeDaily(b,spy){
   const stopAtr=Math.max(0.01,last.c-1.5*atr);
   const stopPiv=sup[0]?sup[0].p*0.995:stopAtr;
 
-  // Regime-Erkennung
   const trendUp=last.c>sma20&&sma20>sma50&&sma20>sma20Prev;
   const trendDn=last.c<sma20&&sma20<sma50;
   const regime=atrPct>10?'High-Vol / Spike':trendUp?'Aufwärtstrend':trendDn?'Abwärtstrend':'Range / Übergang';
@@ -165,14 +163,13 @@ function analyzeDaily(b,spy){
 
   let score=pillars.reduce((s,p)=>s+p.pts,0);
   const gates=[];
-  if(extAtr>3.0){score=Math.min(score,62);gates.push(['Überdehnt (>3 ATR)','y']);}
+  if(extAtr>3.0){score=Math.min(score,68);gates.push(['Überdehnt (>3 ATR)','y']);}
   if(roomAtr<0.8){score=Math.min(score,58);gates.push(['Kaum Platz (<0.8 ATR)','y']);}
   if(atrPct>12){gates.push(['Sehr hohe Vola (>12%)','r']);}
   if(avgDollarVol>0&&avgDollarVol<2e6){gates.push(['Dünne Liquidität (<$2M/T)','r']);}
 
   return {running,last,chg:(last.c/prev.c-1)*100,rsi,atr,atrPct,mfi,obv:obvDelta,sma20,sma50,surge,avgDollarVol,sup,res,checks,pillars,gates,score,rs,rr,roomAtr,extAtr,stopAtr,stopPiv,regime};
 }
-// ---- News (separater Risiko-/Event-Filter) ----
 const DIL=/\b(public offering|registered direct|private placement|at-the-market|ATM (program|offering)|shelf (registration|offering)|dilut\w*|convertible (senior )?notes|reverse (stock )?split|going concern|delisting|bankruptcy|(announces|prices|pricing of).{0,40}offering)\b/i;
 const POS=/\b(contract|awarded|partnership|beats|tops estimates|raises (guidance|outlook)|approval|clearance|upgrade[sd]?|record (revenue|quarter)|buyback|repurchase)\b/i;
 const NEG=/\b(downgrade[sd]?|miss(es|ed)?|(cuts|lowers) (guidance|outlook)|lawsuit|investigation|recall|short (report|seller)|resigns|plunge[sd]?)\b/i;
@@ -188,7 +185,6 @@ function rate(news){
   items.sort((a,b)=>Math.abs(b.tag)-Math.abs(a.tag)||(a.d<b.d?1:-1));
   return {pts,dil,items:items.slice(0,8)};
 }
-// ---- Intraday (optionaler Execution-Tab) ----
 function session(bars){
   if(!bars||!bars.length)return null;
   const day=bars[bars.length-1].t.slice(0,10);
@@ -212,7 +208,6 @@ function intraChart(q){
   return `<svg viewBox="0 0 400 300" role="img" aria-label="5-Minuten-Kerzen">${s}</svg><small><span class="b">━ VWAP ${f(q.v)}</span> · Opening Range 15 Min · ${esc(q.day)} (nur Execution)</small>`;
 }
 function tab(n){for(const i of [0,1]){const e=document.getElementById('c'+i);if(e)e.hidden=i!==n;const t=document.getElementById('t'+i);if(t)t.className=i===n?'on':''}}
-// ---- Oberfläche & Helpers ----
 const $=id=>document.getElementById(id);
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 let list=[];try{list=JSON.parse(store.get('list'))||[]}catch(e){}
@@ -257,23 +252,15 @@ function dial(name,val,t,col){
   <circle cx="24" cy="23" r="18" fill="none" stroke="${HEX[col]}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${C*.75*clamp(t)} ${C}" transform="rotate(135 24 23)"/>
   <line x1="24" y1="23" x2="${24+11*Math.cos(a)}" y2="${23-11*Math.sin(a)}" stroke="${HEX[col]}" stroke-width="2"/><circle cx="24" cy="23" r="2.5" fill="${HEX[col]}"/></svg><b class="${col}" style="font-size:11.5px">${val}</b></div>`;
 }
-
 let currentSnap=null;
 function calcRisk(){
   if(!currentSnap)return;
   const acct=+$('rAcct').value||0,rp=+$('rPct').value||0,mode=$('rStop').value;
-  const entry=currentSnap.price;
-  const stop=mode==='piv'?currentSnap.stopPiv:currentSnap.stopAtr;
-  const riskPerShare=Math.max(0.01,entry-stop);
-  const maxRisk=acct*(rp/100);
-  const shares=Math.floor(maxRisk/riskPerShare);
-  const posVal=shares*entry;
-  const target=currentSnap.res?currentSnap.res:entry+2*riskPerShare;
-  const crv=(target-entry)/riskPerShare;
-  $('rShares').textContent=shares>0?shares:'–';
-  $('rVal').textContent=shares>0?'$'+big(posVal):'–';
-  $('rStopPx').textContent='$'+f(stop);
-  $('rCrv').textContent=crv.toFixed(2)+'R';
+  const entry=currentSnap.price,stop=mode==='piv'?currentSnap.stopPiv:currentSnap.stopAtr;
+  const riskPerShare=Math.max(0.01,entry-stop),shares=Math.floor(acct*(rp/100)/riskPerShare);
+  const target=currentSnap.res||entry+2*riskPerShare,crv=(target-entry)/riskPerShare;
+  $('rShares').textContent=shares>0?shares:'–';$('rVal').textContent=shares>0?'$'+big(shares*entry):'–';
+  $('rStopPx').textContent='$'+f(stop);$('rCrv').textContent=crv.toFixed(2)+'R';
   $('rCrv').className=crv>=1.8?'g':crv>=1.2?'y':'r';
   store.set('rAcct',acct);store.set('rPct',rp);
 }
@@ -284,119 +271,47 @@ function renderLog(){
   el.innerHTML=scanLog.slice(0,8).map(x=>`<div class="lv now" style="padding:7px 10px;font-size:12px"><span><b>${esc(x.sym)}</b> · ${esc(x.d)} · $${f(x.price)}</span><span class="mono ${x.score>=65?'g':x.score>=40?'y':'r'}"><b>${x.score}</b> · CRV ${x.rr.toFixed(1)} · ${esc(x.gates||'OK')}</span></div>`).join('');
 }
 function render(sym,b,extra={}){
-  const a=analyzeDaily(b,extra.spy);
-  const nw=extra.news?rate(extra.news):null;
-  const ed=extra.earn;
+  const a=analyzeDaily(b,extra.spy),nw=extra.news?rate(extra.news):null,ed=extra.earn;
   const days=ed?Math.round((Date.parse(ed+'T00:00:00Z')-Date.parse(new Date().toISOString().slice(0,10)+'T00:00:00Z'))/864e5):null;
-  const warn=(nw&&nw.dil?'<div class="lv r"><b>⚠ Verwässerungs-/Risiko-Meldung (Score unberührt)</b></div>':'')
-    +(ed!==null&&days!==null?`<div class="lv ${days<=7?'r':'now'}"><b>Earnings: ${esc(ed)} (in ${days} T)</b></div>`:'');
-  const pillarsHtml=a.pillars.map(p=>{
-    const pct=Math.round(p.pts/p.max*100),c=pct>=70?HEX.g:pct>=45?HEX.y:HEX.r;
-    return `<div class="pillar"><div class="pillar-h"><span class="m">${p.name}</span><b>${p.pts}/${p.max}</b></div><div class="pillar-b"><i style="width:${pct}%;background:${c}"></i></div></div>`;
-  }).join('');
+  const warn=(nw&&nw.dil?'<div class="lv r"><b>⚠ Verwässerungs-/Risiko-Meldung (Score unberührt)</b></div>':'')+(ed!==null&&days!==null?`<div class="lv ${days<=7?'r':'now'}"><b>Earnings: ${esc(ed)} (in ${days} T)</b></div>`:'');
+  const pillarsHtml=a.pillars.map(p=>{const pct=Math.round(p.pts/p.max*100),c=pct>=70?HEX.g:pct>=45?HEX.y:HEX.r;return `<div class="pillar"><div class="pillar-h"><span class="m">${p.name}</span><b>${p.pts}/${p.max}</b></div><div class="pillar-b"><i style="width:${pct}%;background:${c}"></i></div></div>`}).join('');
   const gatesHtml=a.gates.length?`<div class="gates">${a.gates.map(g=>`<span class="gate ${g[1]==='r'?'red':''}">Gate: ${esc(g[0])}</span>`).join('')}</div>`:'';
   const newsStatus=nw?`${nw.pts>0?'+':''}${nw.pts}`:(extra.newsErr?'Feed N/A':'aus');
   const newsCard=nw?`<div class="card"><h3>News · letzte 7 Tage (separat)</h3>${nw.items.map(x=>`<div style="padding:8px 0;border-top:1px solid #20232b"><b class="${x.tag>0?'g':x.tag<0?'r':'m'}">${x.tag>0?'▲':x.tag<0?'▼':'•'}</b> ${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener" style="color:#eceef2">${esc(x.h)}</a>`:esc(x.h)}<small>${esc(x.src)} · ${esc(x.d)}</small></div>`).join('')||'<span class="m">Keine Finnhub-Meldungen (bei Micro-Caps oft keine Abdeckung).</span>'}</div>`:'';
-  const col=a.score>=65?'g':a.score>=40?'y':'r';
-  const word=a.score>=65?'Bullisch':a.score>=40?'Gemischt':'Bärisch';
+  const overext=a.gates.some(g=>g[0].startsWith('Überdehnt'));
+  const col=overext?'y':a.score>=65?'g':a.score>=40?'y':'r';
+  const word=overext?'Überdehnt':a.score>=65?'Bullisch':a.score>=40?'Gemischt':'Bärisch';
   const L=a.last,flow=a.obv>0&&a.mfi>50?['Akku','g']:a.obv<0&&a.mfi<50?['Distrib','r']:['Neutral','y'];
   const side=(on,c)=>a.checks.filter(x=>!!x[1]===on).map(x=>`<span><div class="m">${esc(x[0])}</div><i class="${c}" style="width:${Math.min(100,x[2]*9)}%"></i></span>`).join('')||'<span class="m">–</span>';
-  const s=a.sup[0],r=a.res[0];
-  const title=a.gates.length?'Setup gedeckelt':a.score>=65?'Trend intakt':a.score>=40?'Noch unentschieden':'Unter Druck';
+  const s=a.sup[0],r=a.res[0],title=overext?'Stark, aber überdehnt':a.gates.length?'Setup gedeckelt':a.score>=65?'Trend intakt':a.score>=40?'Noch unentschieden':'Unter Druck';
   const lvl=(k,c,ar)=>`<div class="lv ${c}"><b>${ar} $${f(k.p)}</b><span class="mono">×${k.n} · ${((k.p/L.c-1)*100).toFixed(1)}%</span></div>`;
   const q=session(extra.intra);
-  // 1D (Tag) ist jetzt standardmäßig aktiv
   const chartCard=q?`<div class="card"><div class="tabs"><button id="t0" class="on" onclick="tab(0)">Tag (1D)</button><button id="t1" onclick="tab(1)">5 Min</button></div><div id="c0">${chart(b,a)}</div><div id="c1" hidden>${intraChart(q)}</div></div>`:`<div class="card"><h3>Tageschart (1D)</h3>${chart(b,a)}</div>`;
   const flowCard=`<div class="card"><h3>Volumenfluss</h3><b class="${flow[1]}">${a.obv>0&&a.mfi>50?'Akkumulation':a.obv<0&&a.mfi<50?'Distribution':'Neutral'}</b><div class="bar" style="margin:10px 0"><i style="left:${Math.max(0,Math.min(99,a.mfi))}%"></i></div><small>MFI ${a.mfi.toFixed(0)} · OBV 20T ${big(a.obv)} · Ø $ Vol ${big(a.avgDollarVol)}</small></div>`;
   const defAcct=store.get('rAcct')||'10000',defPct=store.get('rPct')||'1';
   currentSnap={sym,d:L.t,price:L.c,score:a.score,rr:a.rr,atrPct:a.atrPct,roomAtr:a.roomAtr,rs:a.rs,stopAtr:a.stopAtr,stopPiv:a.stopPiv,res:r?r.p:null,gates:a.gates.map(x=>x[0]).join('; ')};
-
-  $('out').innerHTML=`<div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:21px">${esc(sym)}</b><span class="badge">${esc(a.regime)} · 1D ${esc(L.t)}${a.running?' (läuft)':''}</span></div>
-    <span class="px">$${f(L.c)}</span> <b class="${a.chg>=0?'g':'r'}">${a.chg>=0?'↑ +':'↓ '}${a.chg.toFixed(2)}%</b>
-    <div class="stats">
-      <div><small>ATR</small><b>${a.atrPct.toFixed(1)}%</b></div>
-      <div><small>Ø $ VOL</small><b>$${big(a.avgDollarVol)}</b></div>
-      <div><small>VOL SURGE</small><b>${a.surge.toFixed(2)}x</b></div>
-      <div><small>PLATZ</small><b>${a.roomAtr.toFixed(1)} ATR</b></div>
-    </div>
-  </div>
-  ${chartCard}
-  <div class="card">
-    <h3><span>Daily Setup-Check</span><button class="btn-s" id="saveSnap">+ In Log</button></h3>
-    ${gauge(a.score,col,word)}${gatesHtml}
-    <div style="margin-bottom:12px">${pillarsHtml}<div style="display:flex;justify-content:space-between;margin-top:8px;font-size:13px"><span class="m">News-Stimmung (separat)</span><b>${newsStatus}</b></div>${warn}</div>
-    <div class="push"><div><small class="r">↓ DAGEGEN</small><div class="r">${side(false,'r')}</div></div><div><small class="g">↑ DAFÜR</small><div class="g">${side(true,'g')}</div></div></div>
-  </div>
-  <div class="card">
-    <h3>Risiko & Positionsgröße</h3>
-    <div class="risk-grid">
-      <div><label>Konto ($)</label><input id="rAcct" type="number" value="${esc(defAcct)}" min="100" step="100"></div>
-      <div><label>Risiko (%)</label><input id="rPct" type="number" value="${esc(defPct)}" min="0.1" max="5" step="0.1"></div>
-      <div><label>Stop-Logik</label><select id="rStop"><option value="atr">1.5× ATR</option><option value="piv">Pivot-Support</option></select></div>
-    </div>
-    <div class="risk-out">
-      <div><small>STÜCK</small><b id="rShares">–</b></div>
-      <div><small>POSITION</small><b id="rVal">–</b></div>
-      <div><small>STOP</small><b id="rStopPx" class="r">–</b></div>
-      <div><small>ZIEL-CRV</small><b id="rCrv">–</b></div>
-    </div>
-  </div>
-  ${newsCard}
-  <div class="card story"><h3>Lagebild</h3><h2>${title}</h2>
-    <p><b>SETUP ·</b> Kurs $${f(L.c)}, ${L.c>a.sma20?'über':'unter'} der SMA20 ($${f(a.sma20)}, Abstand ${a.extAtr.toFixed(1)} ATR) und ${L.c>a.sma50?'über':'unter'} der SMA50 ($${f(a.sma50)}).</p>
-    <p><b>MOMENTUM ·</b> RSI ${a.rsi.toFixed(0)}, MFI ${a.mfi.toFixed(0)}, OBV über 20 Tage ${a.obv>0?'positiv':'negativ'}${a.rs!==null?`, RS 20T vs SPY ${(a.rs>0?'+':'')+a.rs.toFixed(1)}%`:''}.</p>
-    <p><b>MARKEN ·</b> ${s?`Nächste Stütze bei <span class="g">$${f(s.p)}</span>.`:'Keine Unterstützung darunter.'} ${r?`Nächster Widerstand bei <span class="r">$${f(r.p)}</span>.`:'Kein Widerstand darüber.'}</p>
-  </div>
-  <div class="card"><h3>Signale</h3><div class="dials">
-    ${a.rs!==null?dial('RS 20T',(a.rs>0?'+':'')+a.rs.toFixed(0)+'%',.5+a.rs/40,a.rs>0?'g':'r'):''}
-    ${dial('RSI',a.rsi.toFixed(0),a.rsi/100,a.rsi>=48&&a.rsi<=72?'g':a.rsi<40?'r':'y')}
-    ${dial('MFI',a.mfi.toFixed(0),a.mfi/100,a.mfi>50?'g':'r')}
-    ${dial('CRV',a.rr.toFixed(1),a.rr/3,a.rr>=1.8?'g':a.rr>=1.2?'y':'r')}
-    ${dial('FLOW',flow[0],{g:.8,y:.5,r:.2}[flow[1]],flow[1])}
-    ${dial('SURGE',a.surge.toFixed(1)+'x',a.surge/3,a.surge>=1.3?'g':'m')}
-    ${dial('SMA20',L.c>a.sma20?'↑':'↓',.5+(L.c/a.sma20-1)*4,L.c>a.sma20?'g':'r')}
-    ${dial('SMA50',L.c>a.sma50?'↑':'↓',.5+(L.c/a.sma50-1)*2,L.c>a.sma50?'g':'r')}
-    ${dial('ATR',a.atrPct.toFixed(1)+'%',a.atrPct/15,a.atrPct>12?'r':'m')}
-    ${dial('OBV',a.obv>0?'+':'−',a.obv>0?.75:.25,a.obv>0?'g':'r')}
-  </div></div>
-  ${flowCard}
-  <div class="card"><h3>Level-Leiter</h3>${[...a.res].reverse().map(k=>lvl(k,'r','↑')).join('')}<div class="lv now"><b>● $${f(L.c)}</b><span>aktuell</span></div>${a.sup.map(k=>lvl(k,'g','↓')).join('')}</div>`;
-
-  ['rAcct','rPct','rStop'].forEach(id=>$(id).addEventListener('input',calcRisk));
-  calcRisk();
-  $('saveSnap').onclick=()=>{
-    scanLog.unshift({...currentSnap,ts:new Date().toISOString().slice(0,16).replace('T',' ')});
-    scanLog=scanLog.slice(0,100);
-    store.set('scanLog',JSON.stringify(scanLog));
-    renderLog();
-    say(`${sym} im Scan-Log gespeichert.`);
-  };
+  $('out').innerHTML=`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:21px">${esc(sym)}</b><span class="badge">${esc(a.regime)} · 1D ${esc(L.t)}${a.running?' (läuft)':''}</span></div><span class="px">$${f(L.c)}</span> <b class="${a.chg>=0?'g':'r'}">${a.chg>=0?'↑ +':'↓ '}${a.chg.toFixed(2)}%</b><div class="stats"><div><small>ATR</small><b>${a.atrPct.toFixed(1)}%</b></div><div><small>Ø $ VOL</small><b>$${big(a.avgDollarVol)}</b></div><div><small>VOL SURGE</small><b>${a.surge.toFixed(2)}x</b></div><div><small>PLATZ</small><b>${a.roomAtr.toFixed(1)} ATR</b></div></div></div>${chartCard}<div class="card"><h3><span>Daily Setup-Check</span><button class="btn-s" id="saveSnap">+ In Log</button></h3>${gauge(a.score,col,word)}${gatesHtml}<div style="margin-bottom:12px">${pillarsHtml}<div style="display:flex;justify-content:space-between;margin-top:8px;font-size:13px"><span class="m">News-Stimmung (separat)</span><b>${newsStatus}</b></div>${warn}</div><div class="push"><div><small class="r">↓ DAGEGEN</small><div class="r">${side(false,'r')}</div></div><div><small class="g">↑ DAFÜR</small><div class="g">${side(true,'g')}</div></div></div></div><div class="card"><h3>Risiko & Positionsgröße</h3><div class="risk-grid"><div><label>Konto ($)</label><input id="rAcct" type="number" value="${esc(defAcct)}" min="100" step="100"></div><div><label>Risiko (%)</label><input id="rPct" type="number" value="${esc(defPct)}" min="0.1" max="5" step="0.1"></div><div><label>Stop-Logik</label><select id="rStop"><option value="atr">1.5× ATR</option><option value="piv">Pivot-Support</option></select></div></div><div class="risk-out"><div><small>STÜCK</small><b id="rShares">–</b></div><div><small>POSITION</small><b id="rVal">–</b></div><div><small>STOP</small><b id="rStopPx" class="r">–</b></div><div><small>ZIEL-CRV</small><b id="rCrv">–</b></div></div></div>${newsCard}<div class="card story"><h3>Lagebild</h3><h2>${title}</h2><p><b>SETUP ·</b> Kurs $${f(L.c)}, ${L.c>a.sma20?'über':'unter'} der SMA20 ($${f(a.sma20)}, Abstand ${a.extAtr.toFixed(1)} ATR) und ${L.c>a.sma50?'über':'unter'} der SMA50 ($${f(a.sma50)}).</p><p><b>MOMENTUM ·</b> RSI ${a.rsi.toFixed(0)}, MFI ${a.mfi.toFixed(0)}, OBV über 20 Tage ${a.obv>0?'positiv':'negativ'}${a.rs!==null?`, RS 20T vs SPY ${(a.rs>0?'+':'')+a.rs.toFixed(1)}%`:''}.</p><p><b>MARKEN ·</b> ${s?`Nächste Stütze bei <span class="g">$${f(s.p)}</span>.`:'Keine Unterstützung darunter.'} ${r?`Nächster Widerstand bei <span class="r">$${f(r.p)}</span>.`:'Kein Widerstand darüber.'}</p></div><div class="card"><h3>Signale</h3><div class="dials">${a.rs!==null?dial('RS 20T',(a.rs>0?'+':'')+a.rs.toFixed(0)+'%',.5+a.rs/40,a.rs>0?'g':'r'):''}${dial('RSI',a.rsi.toFixed(0),a.rsi/100,a.rsi>=48&&a.rsi<=72?'g':a.rsi<40?'r':'y')}${dial('MFI',a.mfi.toFixed(0),a.mfi/100,a.mfi>50?'g':'r')}${dial('CRV',a.rr.toFixed(1),a.rr/3,a.rr>=1.8?'g':a.rr>=1.2?'y':'r')}${dial('FLOW',flow[0],{g:.8,y:.5,r:.2}[flow[1]],flow[1])}${dial('SURGE',a.surge.toFixed(1)+'x',a.surge/3,a.surge>=1.3?'g':'m')}${dial('SMA20',L.c>a.sma20?'↑':'↓',.5+(L.c/a.sma20-1)*4,L.c>a.sma20?'g':'r')}${dial('SMA50',L.c>a.sma50?'↑':'↓',.5+(L.c/a.sma50-1)*2,L.c>a.sma50?'g':'r')}${dial('ATR',a.atrPct.toFixed(1)+'%',a.atrPct/15,a.atrPct>12?'r':'m')}${dial('OBV',a.obv>0?'+':'−',a.obv>0?.75:.25,a.obv>0?'g':'r')}</div></div>${flowCard}<div class="card"><h3>Level-Leiter</h3>${[...a.res].reverse().map(k=>lvl(k,'r','↑')).join('')}<div class="lv now"><b>● $${f(L.c)}</b><span>aktuell</span></div>${a.sup.map(k=>lvl(k,'g','↓')).join('')}</div>`;
+  ['rAcct','rPct','rStop'].forEach(id=>$(id).addEventListener('input',calcRisk));calcRisk();
+  $('saveSnap').onclick=()=>{scanLog.unshift({...currentSnap,ts:new Date().toISOString().slice(0,16).replace('T',' ')});scanLog=scanLog.slice(0,100);store.set('scanLog',JSON.stringify(scanLog));renderLog();say(`${sym} im Scan-Log gespeichert.`)};
 }
 function chips(){$('list').innerHTML='';for(const s of list){const b=document.createElement('button');b.className='btn-s';b.textContent=s;b.onclick=()=>load(s);$('list').appendChild(b)}}
 async function load(s){
-  const key=$('key').value.trim();
-  if(!key)return say('Bitte zuerst den API-Key eintragen.');
-  if(!s)return;
+  const key=$('key').value.trim();if(!key)return say('Bitte zuerst den API-Key eintragen.');if(!s)return;
   say('Lade '+s+' …');$('out').innerHTML='';
   try{
     const r=await fetch('https://api.twelvedata.com/time_series?'+new URLSearchParams({symbol:s,interval:'1day',outputsize:'250',order:'ASC',apikey:key}));
-    const j=await r.json();
-    if(j.status==='error'||!j.values)throw new Error(j.message||'Keine Daten.');
+    const j=await r.json();if(j.status==='error'||!j.values)throw new Error(j.message||'Keine Daten.');
     const conv=v=>v.map(x=>({t:x.datetime,o:+x.open,h:+x.high,l:+x.low,c:+x.close,v:+x.volume||0}));
     const extra={},fk=$('fkey').value.trim(),miss=[];
-    try{const q=await(await fetch('https://api.twelvedata.com/time_series?'+new URLSearchParams({symbol:'SPY',interval:'1day',outputsize:'80',order:'ASC',apikey:key}))).json();
-      if(!q.values)throw 0;extra.spy=conv(q.values)}catch(e){miss.push('SPY-Vergleich')}
-    try{const i=await(await fetch('https://api.twelvedata.com/time_series?'+new URLSearchParams({symbol:s,interval:'5min',outputsize:'100',order:'ASC',apikey:key}))).json();
-      if(!i.values)throw 0;extra.intra=conv(i.values)}catch(e){miss.push('Intraday')}
+    try{const q=await(await fetch('https://api.twelvedata.com/time_series?'+new URLSearchParams({symbol:'SPY',interval:'1day',outputsize:'80',order:'ASC',apikey:key}))).json();if(!q.values)throw 0;extra.spy=conv(q.values)}catch(e){miss.push('SPY-Vergleich')}
+    try{const i=await(await fetch('https://api.twelvedata.com/time_series?'+new URLSearchParams({symbol:s,interval:'5min',outputsize:'100',order:'ASC',apikey:key}))).json();if(!i.values)throw 0;extra.intra=conv(i.values)}catch(e){miss.push('Intraday')}
     if(fk){
       const day=o=>new Date(Date.now()+o*864e5).toISOString().slice(0,10);
       const get=async(path,q)=>{const r=await fetch('https://finnhub.io/api/v1/'+path+'?'+new URLSearchParams({...q,token:fk}));if(!r.ok)throw 0;return r.json()};
       try{const x=await get('company-news',{symbol:s,from:day(-7),to:day(0)});if(!Array.isArray(x))throw 0;extra.news=x}catch(e){extra.newsErr=true;miss.push('News')}
       try{const x=await get('calendar/earnings',{symbol:s,from:day(0),to:day(100)});extra.earn=(x.earningsCalendar||[]).map(y=>y.date).sort()[0]||null}catch(e){miss.push('Earnings-Termin')}
     }
-    render(s,conv(j.values),extra);
-    say(miss.length?'Nicht geladen: '+miss.join(', '):'');
+    render(s,conv(j.values),extra);say(miss.length?'Nicht geladen: '+miss.join(', '):'');
     if(!list.includes(s)){list.unshift(s);list=list.slice(0,12);store.set('list',JSON.stringify(list));chips()}
   }catch(e){say('Fehler: '+e.message)}
 }
@@ -405,23 +320,15 @@ function parseCSV(t){
   const h=rows.shift().map(x=>x.toLowerCase()),col=(...n)=>h.findIndex(x=>n.includes(x));
   const i=[col('time','date','datetime'),col('open'),col('high'),col('low'),col('close'),col('volume')];
   if(i.some(x=>x<0))throw new Error('Spalten fehlen: time, open, high, low, close, volume.');
-  return rows.map(r=>{const raw=r[i[0]],t=/^\d{9,}$/.test(raw)?new Date(raw*1000).toISOString().slice(0,10):raw.slice(0,10);
-    return {t,o:+r[i[1]],h:+r[i[2]],l:+r[i[3]],c:+r[i[4]],v:+r[i[5]]}}).filter(x=>x.c>0).sort((a,b)=>a.t<b.t?-1:1);
+  return rows.map(r=>{const raw=r[i[0]],t=/^\d{9,}$/.test(raw)?new Date(raw*1000).toISOString().slice(0,10):raw.slice(0,10);return {t,o:+r[i[1]],h:+r[i[2]],l:+r[i[3]],c:+r[i[4]],v:+r[i[5]]}}).filter(x=>x.c>0).sort((a,b)=>a.t<b.t?-1:1);
 }
-$('expCsv').onclick=()=>{
-  if(!scanLog.length)return;
-  const cols=['ts','sym','d','price','score','rr','atrPct','roomAtr','rs','gates'];
-  const csv=[cols.join(','),...scanLog.map(r=>cols.map(c=>JSON.stringify(r[c]??'')).join(','))].join('\n');
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
-  a.download='daily-scan-log.csv';a.click();
-};
-$('clrLog').onclick=()=>{scanLog=[];store.set('scanLog','[]');renderLog();};
+$('expCsv').onclick=()=>{if(!scanLog.length)return;const cols=['ts','sym','d','price','score','rr','atrPct','roomAtr','rs','gates'];const csv=[cols.join(','),...scanLog.map(r=>cols.map(c=>JSON.stringify(r[c]??'')).join(','))].join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='daily-scan-log.csv';a.click()};
+$('clrLog').onclick=()=>{scanLog=[];store.set('scanLog','[]');renderLog()};
 $('key').value=store.get('key')||'';$('fkey').value=store.get('fkey')||'';
 $('save').onclick=()=>{store.set('key',$('key').value.trim());store.set('fkey',$('fkey').value.trim());say('Key auf diesem Gerät gespeichert.')};
 $('go').onclick=()=>load($('sym').value.trim().toUpperCase());
 $('sym').onkeydown=e=>{if(e.key==='Enter')$('go').click()};
-$('csv').onchange=async e=>{const file=e.target.files[0];if(!file)return;
-  try{render(file.name.replace(/\.csv$/i,''),parseCSV(await file.text()));say('')}catch(x){$('out').innerHTML='';say('Fehler: '+x.message)}};
+$('csv').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{render(file.name.replace(/\.csv$/i,''),parseCSV(await file.text()));say('')}catch(x){$('out').innerHTML='';say('Fehler: '+x.message)}};
 chips();renderLog();
 </script>
 </body></html>
