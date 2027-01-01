@@ -46,8 +46,11 @@ svg{width:100%;height:auto;display:block}
 .pillar-b i{display:block;height:100%;border-radius:3px}
 .fazit{border-color:#343c4e;background:linear-gradient(180deg,#161a22,#0f1218)}
 </style></head><body>
-<div class="row"><input id="key" type="password" placeholder="Twelve Data API-Key" autocomplete="off"><button id="save">Speichern</button></div>
-<div class="row"><input id="fkey" type="password" placeholder="Finnhub-Key für News & Earnings (optional)" autocomplete="off"></div>
+<details id="cfg">
+  <summary style="margin-bottom:8px;cursor:pointer">API-Keys verwalten (Twelve Data &amp; Finnhub)</summary>
+  <div class="row"><input id="key" type="password" placeholder="Twelve Data API-Key" autocomplete="off"><button id="save">Speichern</button></div>
+  <div class="row"><input id="fkey" type="text" placeholder="Finnhub-Key für News &amp; Earnings (optional)" autocomplete="off" spellcheck="false" autocapitalize="none"></div>
+</details>
 <div class="row"><input id="sym" placeholder="Ticker, z. B. ASTS" autocapitalize="characters"><button id="go">Laden</button></div>
 <div class="row" id="list"></div>
 <details><summary>CSV statt API (Spalten: time/date, open, high, low, close, volume)</summary><input type="file" id="csv" accept=".csv,text/csv" style="margin-top:6px;width:100%"></details>
@@ -337,10 +340,13 @@ function parseCSV(t){
 $('expCsv').onclick=()=>{if(!scanLog.length)return;const cols=['ts','sym','d','price','score','rr','atrPct','roomAtr','rs','gates'];const csv=[cols.join(','),...scanLog.map(r=>cols.map(c=>JSON.stringify(r[c]??'')).join(','))].join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='daily-scan-log.csv';a.click()};
 $('clrLog').onclick=()=>{scanLog=[];store.set('scanLog','[]');renderLog()};
 $('key').value=store.get('key')||'';$('fkey').value=store.get('fkey')||'';
-$('save').onclick=()=>{store.set('key',$('key').value.trim());store.set('fkey',$('fkey').value.trim());say('Key auf diesem Gerät gespeichert.')};
+$('key').addEventListener('input',()=>store.set('key',$('key').value.trim()));
+$('fkey').addEventListener('input',()=>store.set('fkey',$('fkey').value.trim()));
+$('save').onclick=()=>{store.set('key',$('key').value.trim());store.set('fkey',$('fkey').value.trim());say('Keys auf diesem Gerät gespeichert.')};
 $('go').onclick=()=>load($('sym').value.trim().toUpperCase());
 $('sym').onkeydown=e=>{if(e.key==='Enter')$('go').click()};
 $('csv').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{render(file.name.replace(/\.csv$/i,''),parseCSV(await file.text()));say('')}catch(x){$('out').innerHTML='';say('Fehler: '+x.message)}};
+if(!$('key').value)$('cfg').open=true;
 chips();renderLog();
 </script>
 </body></html>
