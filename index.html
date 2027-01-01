@@ -49,7 +49,7 @@ svg{width:100%;height:auto;display:block}
 <details id="cfg">
   <summary style="margin-bottom:8px;cursor:pointer">API-Keys verwalten (Twelve Data &amp; Finnhub)</summary>
   <div class="row"><input id="key" type="password" placeholder="Twelve Data API-Key" autocomplete="off"><button id="save">Speichern</button></div>
-  <div class="row"><input id="fkey" type="text" placeholder="Finnhub-Key für News &amp; Earnings (optional)" autocomplete="off" spellcheck="false" autocapitalize="none"></div>
+  <div class="row"><input id="fkey" type="password" placeholder="Finnhub-Key für News &amp; Earnings (optional)" autocomplete="off" spellcheck="false" autocapitalize="none"></div>
 </details>
 <div class="row"><input id="sym" placeholder="Ticker, z. B. ASTS" autocapitalize="characters"><button id="go">Laden</button></div>
 <div class="row" id="list"></div>
@@ -57,7 +57,7 @@ svg{width:100%;height:auto;display:block}
 <div id="msg" class="card" hidden></div>
 <div id="out"></div>
 <div id="logCard" class="card" hidden>
-  <h3><span>Scan-Log (Kalibrierung)</span><span><button class="btn-s" id="expCsv">CSV</button> <button class="btn-s" id="clrLog">Leeren</button></span></h3>
+  <h3><span>Setup-Verlauf</span><span><button class="btn-s" id="expCsv">CSV</button> <button class="btn-s" id="clrLog">Leeren</button></span></h3>
   <div id="logList"></div>
 </div>
 <script>
@@ -261,18 +261,58 @@ function calcRisk(){
   if(!currentSnap)return;
   const acct=+$('rAcct').value||0,rp=+$('rPct').value||0,mode=$('rStop').value;
   const entry=currentSnap.price,stop=mode==='piv'?currentSnap.stopPiv:currentSnap.stopAtr;
-  const riskPerShare=Math.max(0.01,entry-stop),shares=Math.floor(acct*(rp/100)/riskPerShare);
+  const riskPerShare=Math.max(0.01,entry-stop),raw=Math.floor(acct*(rp/100)/riskPerShare),cap=Math.floor(acct*0.10/entry),shares=Math.min(raw,cap);
+  $('rNote').textContent=raw>cap?'Auf 10 % des Kontos begrenzt.':'';
   const target=currentSnap.res||entry+2*riskPerShare,crv=(target-entry)/riskPerShare;
   $('rShares').textContent=shares>0?shares:'–';$('rVal').textContent=shares>0?'$'+big(shares*entry):'–';
   $('rStopPx').textContent='$'+f(stop);$('rCrv').textContent=crv.toFixed(2)+'R';
   $('rCrv').className=crv>=1.8?'g':crv>=1.2?'y':'r';
   store.set('rAcct',acct);store.set('rPct',rp);
 }
+const saveLog=()=>store.set('scanLog',JSON.stringify(scanLog));
+const pct=x=>x==null?'<span class="m">offen</span>':`<span class="${x>=0?'g':'r'}">${x>=0?'+':''}${x.toFixed(1)}%</span>`;
+function evaluate(e,bars){
+  const ny=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',dateStyle:'short',timeStyle:'short'}).format(new Date());
+  const done=bars.filter(x=>!(x.t===ny.slice(0,10)&&ny.slice(11)<'16:00'));
+  const base=done.find(x=>x.t===e.d),after=done.filter(x=>x.t>e.d);
+  // nachträglicher Split: gespeicherten Kurs an die bereinigte Reihe anpassen
+  let k=1;if(base){const q=base.c/e.price;if(q>1.8||q<0.55)k=q}
+  const p=e.price*k,ch=c=>(c/p-1)*100,win=after.slice(0,20);
+  e.r5=after.length>=5?ch(after[4].c):null;
+  e.r20=after.length>=20?ch(after[19].c):null;
+  e.now=after.length?ch(after[after.length-1].c):null;
+  e.stopHit=!!e.stopAtr&&win.some(x=>x.l<=e.stopAtr*k);
+  e.split=k!==1;
+}
+let busy=false;
+async function updateLog(force){
+  const key=$('key').value.trim();if(busy||!key||!scanLog.length)return;
+  const today=new Date().toISOString().slice(0,10);
+  const syms=[...new Set(scanLog.filter(e=>e.r20==null&&(force||e.checked!==today)).map(e=>e.sym))].slice(0,5);
+  if(!syms.length){if(force)say('Nichts zu aktualisieren.');return}
+  busy=true;let fail=[];
+  for(const sym of syms){
+    try{const j=await(await fetch('https://api.twelvedata.com/time_series?'+new URLSearchParams({symbol:sym,interval:'1day',outputsize:'250',order:'ASC',apikey:key}))).json();
+      if(!j.values)throw 0;
+      const bars=j.values.map(x=>({t:x.datetime,h:+x.high,l:+x.low,c:+x.close}));
+      for(const e of scanLog)if(e.sym===sym){evaluate(e,bars);e.checked=today}
+    }catch(x){fail.push(sym)}
+  }
+  busy=false;saveLog();renderLog();
+  if(force)say(fail.length?'Nicht geladen (evtl. Limit, in 1 Minute erneut): '+fail.join(', '):'Log aktualisiert.');
+}
 function renderLog(){
   const card=$('logCard'),el=$('logList');
   if(!scanLog.length){card.hidden=true;return}
   card.hidden=false;
-  el.innerHTML=scanLog.slice(0,8).map(x=>`<div class="lv now" style="padding:7px 10px;font-size:12px"><span><b>${esc(x.sym)}</b> · ${esc(x.d)} · $${f(x.price)}</span><span class="mono ${x.score>=65?'g':x.score>=40?'y':'r'}"><b>${x.score}</b> · CRV ${x.rr.toFixed(1)} · ${esc(x.gates||'OK')}</span></div>`).join('');
+  const grp=(name,lo,hi)=>{const l=scanLog.filter(e=>e.score>=lo&&e.score<hi&&e.r5!=null);
+    return `<div><small>${name} (n=${l.length})</small><b>${l.length?pct(avg(l.map(e=>e.r5))):'–'}</b></div>`};
+  const rows=scanLog.map(e=>`<tr><td><b>${esc(e.sym)}</b><small>${esc(e.d)}</small></td><td class="${e.score>=65?'g':e.score>=40?'y':'r'}"><b>${e.score}</b></td><td>$${f(e.price)}${e.split?'<small class="y">Split</small>':''}</td><td>${pct(e.r5)}</td><td>${pct(e.r20)}</td><td>${pct(e.now)}${e.stopHit?'<small class="r">Stop berührt</small>':''}</td></tr>`).join('');
+  el.innerHTML=`<div class="stats" style="grid-template-columns:repeat(3,1fr);margin:0 0 10px">${grp('Ø 5T · ≥65',65,101)}${grp('40–64',40,65)}${grp('<40',0,40)}</div>
+  <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px;text-align:left"><tr class="m"><th>Ticker</th><th>Score</th><th>Kurs</th><th>5T</th><th>20T</th><th>Jetzt</th></tr>${rows}</table></div>
+  <small style="margin-top:8px">5T/20T = Handelstage nach dem Speichern, Schlusskurs. Unter ca. 30 Einträgen je Gruppe ist der Schnitt kaum aussagekräftig.</small>
+  <button class="btn-s" id="updLog" style="margin-top:8px">Aktualisieren</button>`;
+  $('updLog').onclick=()=>updateLog(true);
 }
 function render(sym,b,extra={}){
   const a=analyzeDaily(b,extra.spy),nw=extra.news?rate(extra.news):null,ed=extra.earn;
@@ -289,7 +329,10 @@ function render(sym,b,extra={}){
   const side=(on,c)=>a.checks.filter(x=>!!x[1]===on).map(x=>`<span><div class="m">${esc(x[0])}</div><i class="${c}" style="width:${Math.min(100,x[2]*9)}%"></i></span>`).join('')||'<span class="m">–</span>';
   const s=a.sup[0],r=a.res[0],title=overext?'Stark, aber überdehnt':a.gates.length?'Setup gedeckelt':a.score>=65?'Trend intakt':a.score>=40?'Noch unentschieden':'Unter Druck';
   const lvl=(k,c,ar)=>`<div class="lv ${c}"><b>${ar} $${f(k.p)}</b><span class="mono">×${k.n} · ${((k.p/L.c-1)*100).toFixed(1)}%</span></div>`;
-  const verdict=a.gates.some(g=>g[0].startsWith('Dünne Liquidität'))
+  const soon=ed!==null&&days!==null&&days<=5;
+  const verdict=nw&&nw.dil?['Meiden','r','Verwässerungs-/Risiko-Meldung in den letzten 7 Tagen. Erst die Meldung lesen.']
+    :soon?['Abwarten','y',`Earnings in ${days} Tagen: Gap-Risiko, Stop schützt nicht zuverlässig.`]
+    :a.gates.some(g=>g[0].startsWith('Dünne Liquidität'))
     ?['Meiden','r','Zu wenig Liquidität für saubere Ausführung.']
     :a.gates.some(g=>g[0].startsWith('Kaum Platz'))||a.rr<1.0
     ?['Abwarten','y','Widerstand zu nah bzw. CRV zu schwach für einen Swing-Einstieg.']
@@ -298,16 +341,16 @@ function render(sym,b,extra={}){
     :a.score>=70&&a.rr>=1.8
     ?['Beobachten / Planen','g','Struktur, Momentum und CRV passen – Risiko-Box nutzen.']
     :['Selektiv','m','Kein klares A-Setup – nur mit strengem Stop und kleiner Größe.'];
-  const eventNote=(nw&&nw.dil?' Verwässerungs-Meldung prüfen.':'')+(ed!==null&&days!==null&&days<=7?` Achtung: Earnings in ${days} Tagen.`:'');
+  const eventNote=(!soon&&ed!==null&&days!==null&&days<=7?` Achtung: Earnings in ${days} Tagen.`:'');
   const fazitCard=`<div class="card story fazit"><h3>Fazit</h3><h2 class="${verdict[1]}">${esc(verdict[0])}</h2><p>${esc(verdict[2])}${esc(eventNote)}</p></div>`;
   const q=session(extra.intra);
   const chartCard=q?`<div class="card"><div class="tabs"><button id="t0" class="on" onclick="tab(0)">Tag (1D)</button><button id="t1" onclick="tab(1)">5 Min</button></div><div id="c0">${chart(b,a)}</div><div id="c1" hidden>${intraChart(q)}</div></div>`:`<div class="card"><h3>Tageschart (1D)</h3>${chart(b,a)}</div>`;
   const flowCard=`<div class="card"><h3>Volumenfluss</h3><b class="${flow[1]}">${a.obv>0&&a.mfi>50?'Akkumulation':a.obv<0&&a.mfi<50?'Distribution':'Neutral'}</b><div class="bar" style="margin:10px 0"><i style="left:${Math.max(0,Math.min(99,a.mfi))}%"></i></div><small>MFI ${a.mfi.toFixed(0)} · OBV 20T ${big(a.obv)} · Ø $ Vol ${big(a.avgDollarVol)}</small></div>`;
   const defAcct=store.get('rAcct')||'10000',defPct=store.get('rPct')||'1';
-  currentSnap={sym,d:L.t,price:L.c,score:a.score,rr:a.rr,atrPct:a.atrPct,roomAtr:a.roomAtr,rs:a.rs,stopAtr:a.stopAtr,stopPiv:a.stopPiv,res:r?r.p:null,gates:a.gates.map(x=>x[0]).join('; ')};
-  $('out').innerHTML=`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:21px">${esc(sym)}</b><span class="badge">${esc(a.regime)} · 1D ${esc(L.t)}${a.running?' (läuft)':''}</span></div><span class="px">$${f(L.c)}</span> <b class="${a.chg>=0?'g':'r'}">${a.chg>=0?'↑ +':'↓ '}${a.chg.toFixed(2)}%</b><div class="stats"><div><small>ATR</small><b>${a.atrPct.toFixed(1)}%</b></div><div><small>Ø $ VOL</small><b>$${big(a.avgDollarVol)}</b></div><div><small>VOL SURGE</small><b>${a.surge.toFixed(2)}x</b></div><div><small>PLATZ</small><b>${a.roomAtr.toFixed(1)} ATR</b></div></div></div>${chartCard}<div class="card"><h3><span>Daily Setup-Check</span><button class="btn-s" id="saveSnap">+ In Log</button></h3>${gauge(a.score,col,word)}${gatesHtml}<div style="margin-bottom:12px">${pillarsHtml}<div style="display:flex;justify-content:space-between;margin-top:8px;font-size:13px"><span class="m">News-Stimmung (separat)</span><b>${newsStatus}</b></div>${warn}</div><div class="push"><div><small class="r">↓ DAGEGEN</small><div class="r">${side(false,'r')}</div></div><div><small class="g">↑ DAFÜR</small><div class="g">${side(true,'g')}</div></div></div></div><div class="card"><h3>Risiko & Positionsgröße</h3><div class="risk-grid"><div><label>Konto ($)</label><input id="rAcct" type="number" value="${esc(defAcct)}" min="100" step="100"></div><div><label>Risiko (%)</label><input id="rPct" type="number" value="${esc(defPct)}" min="0.1" max="5" step="0.1"></div><div><label>Stop-Logik</label><select id="rStop"><option value="atr">1.5× ATR</option><option value="piv">Pivot-Support</option></select></div></div><div class="risk-out"><div><small>STÜCK</small><b id="rShares">–</b></div><div><small>POSITION</small><b id="rVal">–</b></div><div><small>STOP</small><b id="rStopPx" class="r">–</b></div><div><small>ZIEL-CRV</small><b id="rCrv">–</b></div></div></div>${newsCard}<div class="card story"><h3>Lagebild</h3><h2>${title}</h2><p><b>SETUP ·</b> Kurs $${f(L.c)}, ${L.c>a.sma20?'über':'unter'} der SMA20 ($${f(a.sma20)}, Abstand ${a.extAtr.toFixed(1)} ATR) und ${L.c>a.sma50?'über':'unter'} der SMA50 ($${f(a.sma50)}).</p><p><b>MOMENTUM ·</b> RSI ${a.rsi.toFixed(0)}, MFI ${a.mfi.toFixed(0)}, OBV über 20 Tage ${a.obv>0?'positiv':'negativ'}${a.rs!==null?`, RS 20T vs SPY ${(a.rs>0?'+':'')+a.rs.toFixed(1)}%`:''}.</p><p><b>MARKEN ·</b> ${s?`Nächste Stütze bei <span class="g">$${f(s.p)}</span>.`:'Keine Unterstützung darunter.'} ${r?`Nächster Widerstand bei <span class="r">$${f(r.p)}</span>.`:'Kein Widerstand darüber.'}</p></div><div class="card"><h3>Signale</h3><div class="dials">${a.rs!==null?dial('RS 20T',(a.rs>0?'+':'')+a.rs.toFixed(0)+'%',.5+a.rs/40,a.rs>0?'g':'r'):''}${dial('RSI',a.rsi.toFixed(0),a.rsi/100,a.rsi>=48&&a.rsi<=72?'g':a.rsi<40?'r':'y')}${dial('MFI',a.mfi.toFixed(0),a.mfi/100,a.mfi>50?'g':'r')}${dial('CRV',a.rr.toFixed(1),a.rr/3,a.rr>=1.8?'g':a.rr>=1.2?'y':'r')}${dial('FLOW',flow[0],{g:.8,y:.5,r:.2}[flow[1]],flow[1])}${dial('SURGE',a.surge.toFixed(1)+'x',a.surge/3,a.surge>=1.3?'g':'m')}${dial('SMA20',L.c>a.sma20?'↑':'↓',.5+(L.c/a.sma20-1)*4,L.c>a.sma20?'g':'r')}${dial('SMA50',L.c>a.sma50?'↑':'↓',.5+(L.c/a.sma50-1)*2,L.c>a.sma50?'g':'r')}${dial('ATR',a.atrPct.toFixed(1)+'%',a.atrPct/15,a.atrPct>12?'r':'m')}${dial('OBV',a.obv>0?'+':'−',a.obv>0?.75:.25,a.obv>0?'g':'r')}</div></div>${flowCard}<div class="card"><h3>Level-Leiter</h3>${[...a.res].reverse().map(k=>lvl(k,'r','↑')).join('')}<div class="lv now"><b>● $${f(L.c)}</b><span>aktuell</span></div>${a.sup.map(k=>lvl(k,'g','↓')).join('')}</div>${fazitCard}`;
+  currentSnap={sym,d:L.t,price:L.c,score:a.score,rr:a.rr,atrPct:a.atrPct,roomAtr:a.roomAtr,rs:a.rs,stopAtr:a.stopAtr,stopPiv:a.stopPiv,res:r?r.p:null,gates:[...a.gates.map(x=>x[0]),...(nw&&nw.dil?['Verwässerung']:[]),...(ed!==null&&days!==null&&days<=5?['Earnings nah']:[])].join('; ')};
+  $('out').innerHTML=`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:21px">${esc(sym)}</b><span class="badge">${esc(a.regime)} · 1D ${esc(L.t)}${a.running?' (läuft)':''}</span></div><span class="px">$${f(L.c)}</span> <b class="${a.chg>=0?'g':'r'}">${a.chg>=0?'↑ +':'↓ '}${a.chg.toFixed(2)}%</b><div class="stats"><div><small>ATR</small><b>${a.atrPct.toFixed(1)}%</b></div><div><small>Ø $ VOL</small><b>$${big(a.avgDollarVol)}</b></div><div><small>VOL SURGE</small><b>${a.surge.toFixed(2)}x</b></div><div><small>PLATZ</small><b>${a.roomAtr.toFixed(1)} ATR</b></div></div></div>${chartCard}<div class="card"><h3><span>Daily Setup-Check</span><button class="btn-s" id="saveSnap">+ In Log</button></h3>${gauge(a.score,col,word)}${gatesHtml}<div style="margin-bottom:12px">${pillarsHtml}<div style="display:flex;justify-content:space-between;margin-top:8px;font-size:13px"><span class="m">News-Stimmung (separat)</span><b>${newsStatus}</b></div>${warn}</div><div class="push"><div><small class="r">↓ DAGEGEN</small><div class="r">${side(false,'r')}</div></div><div><small class="g">↑ DAFÜR</small><div class="g">${side(true,'g')}</div></div></div></div><div class="card"><h3>Risiko & Positionsgröße</h3><div class="risk-grid"><div><label>Konto ($)</label><input id="rAcct" type="number" value="${esc(defAcct)}" min="100" step="100"></div><div><label>Risiko (%)</label><input id="rPct" type="number" value="${esc(defPct)}" min="0.1" max="5" step="0.1"></div><div><label>Stop-Logik</label><select id="rStop"><option value="atr">1.5× ATR</option><option value="piv">Pivot-Support</option></select></div></div><div class="risk-out"><div><small>STÜCK</small><b id="rShares">–</b></div><div><small>POSITION</small><b id="rVal">–</b></div><div><small>STOP</small><b id="rStopPx" class="r">–</b></div><div><small>ZIEL-CRV</small><b id="rCrv">–</b></div></div><small id="rNote" class="y" style="margin-top:6px"></small></div>${newsCard}<div class="card story"><h3>Lagebild</h3><h2>${title}</h2><p><b>SETUP ·</b> Kurs $${f(L.c)}, ${L.c>a.sma20?'über':'unter'} der SMA20 ($${f(a.sma20)}, Abstand ${a.extAtr.toFixed(1)} ATR) und ${L.c>a.sma50?'über':'unter'} der SMA50 ($${f(a.sma50)}).</p><p><b>MOMENTUM ·</b> RSI ${a.rsi.toFixed(0)}, MFI ${a.mfi.toFixed(0)}, OBV über 20 Tage ${a.obv>0?'positiv':'negativ'}${a.rs!==null?`, RS 20T vs SPY ${(a.rs>0?'+':'')+a.rs.toFixed(1)}%`:''}.</p><p><b>MARKEN ·</b> ${s?`Nächste Stütze bei <span class="g">$${f(s.p)}</span>.`:'Keine Unterstützung darunter.'} ${r?`Nächster Widerstand bei <span class="r">$${f(r.p)}</span>.`:'Kein Widerstand darüber.'}</p></div><div class="card"><h3>Signale</h3><div class="dials">${a.rs!==null?dial('RS 20T',(a.rs>0?'+':'')+a.rs.toFixed(0)+'%',.5+a.rs/40,a.rs>0?'g':'r'):''}${dial('RSI',a.rsi.toFixed(0),a.rsi/100,a.rsi>=48&&a.rsi<=72?'g':a.rsi<40?'r':'y')}${dial('MFI',a.mfi.toFixed(0),a.mfi/100,a.mfi>50?'g':'r')}${dial('CRV',a.rr.toFixed(1),a.rr/3,a.rr>=1.8?'g':a.rr>=1.2?'y':'r')}${dial('FLOW',flow[0],{g:.8,y:.5,r:.2}[flow[1]],flow[1])}${dial('SURGE',a.surge.toFixed(1)+'x',a.surge/3,a.surge>=1.3?'g':'m')}${dial('SMA20',L.c>a.sma20?'↑':'↓',.5+(L.c/a.sma20-1)*4,L.c>a.sma20?'g':'r')}${dial('SMA50',L.c>a.sma50?'↑':'↓',.5+(L.c/a.sma50-1)*2,L.c>a.sma50?'g':'r')}${dial('ATR',a.atrPct.toFixed(1)+'%',a.atrPct/15,a.atrPct>12?'r':'m')}${dial('OBV',a.obv>0?'+':'−',a.obv>0?.75:.25,a.obv>0?'g':'r')}</div></div>${flowCard}<div class="card"><h3>Level-Leiter</h3>${[...a.res].reverse().map(k=>lvl(k,'r','↑')).join('')}<div class="lv now"><b>● $${f(L.c)}</b><span>aktuell</span></div>${a.sup.map(k=>lvl(k,'g','↓')).join('')}</div>${fazitCard}`;
   ['rAcct','rPct','rStop'].forEach(id=>$(id).addEventListener('input',calcRisk));calcRisk();
-  $('saveSnap').onclick=()=>{scanLog.unshift({...currentSnap,ts:new Date().toISOString().slice(0,16).replace('T',' ')});scanLog=scanLog.slice(0,100);store.set('scanLog',JSON.stringify(scanLog));renderLog();say(`${sym} im Scan-Log gespeichert.`)};
+  $('saveSnap').onclick=()=>{scanLog=scanLog.filter(e=>!(e.sym===sym&&e.d===currentSnap.d));scanLog.unshift({...currentSnap,ts:new Date().toISOString().slice(0,16).replace('T',' ')});scanLog=scanLog.slice(0,100);store.set('scanLog',JSON.stringify(scanLog));renderLog();say(`${sym} im Scan-Log gespeichert.`)};
 }
 function chips(){$('list').innerHTML='';for(const s of list){const b=document.createElement('button');b.className='btn-s';b.textContent=s;b.onclick=()=>load(s);$('list').appendChild(b)}}
 async function load(s){
@@ -337,7 +380,7 @@ function parseCSV(t){
   if(i.some(x=>x<0))throw new Error('Spalten fehlen: time, open, high, low, close, volume.');
   return rows.map(r=>{const raw=r[i[0]],t=/^\d{9,}$/.test(raw)?new Date(raw*1000).toISOString().slice(0,10):raw.slice(0,10);return {t,o:+r[i[1]],h:+r[i[2]],l:+r[i[3]],c:+r[i[4]],v:+r[i[5]]}}).filter(x=>x.c>0).sort((a,b)=>a.t<b.t?-1:1);
 }
-$('expCsv').onclick=()=>{if(!scanLog.length)return;const cols=['ts','sym','d','price','score','rr','atrPct','roomAtr','rs','gates'];const csv=[cols.join(','),...scanLog.map(r=>cols.map(c=>JSON.stringify(r[c]??'')).join(','))].join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='daily-scan-log.csv';a.click()};
+$('expCsv').onclick=()=>{if(!scanLog.length)return;const cols=['ts','sym','d','price','score','rr','atrPct','roomAtr','rs','gates','r5','r20','now','stopHit'];const csv=[cols.join(','),...scanLog.map(r=>cols.map(c=>JSON.stringify(r[c]??'')).join(','))].join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='daily-scan-log.csv';a.click()};
 $('clrLog').onclick=()=>{scanLog=[];store.set('scanLog','[]');renderLog()};
 $('key').value=store.get('key')||'';$('fkey').value=store.get('fkey')||'';
 $('key').addEventListener('input',()=>store.set('key',$('key').value.trim()));
@@ -347,6 +390,6 @@ $('go').onclick=()=>load($('sym').value.trim().toUpperCase());
 $('sym').onkeydown=e=>{if(e.key==='Enter')$('go').click()};
 $('csv').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{render(file.name.replace(/\.csv$/i,''),parseCSV(await file.text()));say('')}catch(x){$('out').innerHTML='';say('Fehler: '+x.message)}};
 if(!$('key').value)$('cfg').open=true;
-chips();renderLog();
+chips();renderLog();updateLog();
 </script>
 </body></html>
