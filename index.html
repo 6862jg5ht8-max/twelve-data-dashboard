@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">
-<title>Ticker Dashboard 1 · Daily</title>
+<title>Ticker Dashboard · Daily</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0 auto;max-width:740px;background:#08090b;color:#eceef2;font:15px -apple-system,system-ui,sans-serif;
@@ -73,7 +73,7 @@ function wilder(a,n){
 }
 function findLe(arr,target){let best=null;for(const x of arr){if(x.t<=target)best=x;else break}return best}
 
-// ---- RVOL: Volumen bis zur selben Uhrzeit vs. Vortage ----
+// ---- RVOL: nur aktiv, wenn mehrere Tage Intraday-Daten vorliegen ----
 function rvolNow(bars,today){
   if(!bars||!bars.length)return null;
   const ny=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',dateStyle:'short',timeStyle:'short'}).format(new Date(Date.now()-3e5));
@@ -239,7 +239,12 @@ function intraChart(q){
   if(pts)s+=`<polyline fill="none" stroke="#4c9dff" stroke-width="1.6" points="${pts}"/>`;
   return `<svg viewBox="0 0 400 300" role="img" aria-label="5-Minuten-Kerzen">${s}</svg><small><span class="b">━ VWAP ${f(q.v)}</span> · Opening Range 15 Min · ${esc(q.day)} (nur Execution)</small>`;
 }
-function tab(n){for(const i of [0,1]){const e=document.getElementById('c'+i);if(e)e.hidden=i!==n;const t=document.getElementById('t'+i);if(t)t.className=i===n?'on':''}}
+function tab(n){
+  for(const i of [0,1]){
+    const e=document.getElementById('c'+i);if(e)e.hidden=i!==n;
+    const t=document.getElementById('t'+i);if(t)t.className=i===n?'on':'';
+  }
+}
 const $=id=>document.getElementById(id);
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 let list=[];try{list=JSON.parse(store.get('list'))||[]}catch(e){}
@@ -287,7 +292,7 @@ function dial(name,val,t,col){
   <circle cx="24" cy="23" r="18" fill="none" stroke="${HEX[col]}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${C*.75*clamp(t)} ${C}" transform="rotate(135 24 23)"/>
   <line x1="24" y1="23" x2="${24+11*Math.cos(a)}" y2="${23-11*Math.sin(a)}" stroke="${HEX[col]}" stroke-width="2"/><circle cx="24" cy="23" r="2.5" fill="${HEX[col]}"/></svg><b class="${col}" style="font-size:11.5px">${val}</b></div>`;
 }
-let currentSnap=null;
+let currentSnap=null,lastRenderCtx=null;
 function calcRisk(){
   if(!currentSnap)return;
   const acct=+$('rAcct').value||0,rp=+$('rPct').value||0,mode=$('rStop').value;
@@ -306,7 +311,6 @@ function evaluate(e,bars){
   const ny=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',dateStyle:'short',timeStyle:'short'}).format(new Date());
   const done=bars.filter(x=>!(x.t===ny.slice(0,10)&&ny.slice(11)<'16:00'));
   const base=done.find(x=>x.t===e.d),after=done.filter(x=>x.t>e.d);
-  // Split: abgeschlossene Referenzkerze vergleichen, Alteinträge nur bei ganzzahligen Faktoren
   let k=1;const ref=e.refD&&done.find(x=>x.t===e.refD);
   if(ref&&e.refC){const q=ref.c/e.refC;if(Math.abs(q-1)>0.01)k=q}
   else if(!e.refD&&base&&e.price>0){const q=base.c/e.price,m=q>=1?q:1/q;
@@ -348,7 +352,32 @@ function renderLog(){
   <button class="btn-s" id="updLog" style="margin-top:8px">Aktualisieren</button>`;
   $('updLog').onclick=()=>updateLog(true);
 }
+
+// ---- Lazy-Load für 5-Minuten-Chart (spart 1 Call pro Ticker) ----
+async function loadIntra(){
+  if(!lastRenderCtx)return;
+  const {sym,b,extra}=lastRenderCtx;
+  if(extra.intra){tab(1);return}
+  const key=$('key').value.trim();
+  if(!key)return say('API-Key fehlt.');
+  const btn=$('t1');if(btn)btn.textContent='Lädt…';
+  try{
+    const conv=v=>v.map(x=>({t:x.datetime,o:+x.open,h:+x.high,l:+x.low,c:+x.close,v:+x.volume||0}));
+    const i=await(await fetch('https://api.twelvedata.com/time_series?'+new URLSearchParams({symbol:sym,interval:'5min',outputsize:'78',order:'ASC',apikey:key}))).json();
+    if(!i.values)throw new Error(i.message||'Keine Intraday-Daten.');
+    extra.intra=conv(i.values);
+    const c1=$('c1');if(c1){const q=session(extra.intra);c1.innerHTML=q?intraChart(q):'<small class="m">Keine reguläre Session gefunden.</small>';}
+    if(btn)btn.textContent='5 Min';
+    tab(1);
+    say('');
+  }catch(e){
+    if(btn)btn.textContent='5 Min (laden)';
+    say('Intraday-Fehler: '+e.message);
+  }
+}
+
 function render(sym,b,extra={}){
+  lastRenderCtx={sym,b,extra};
   const a=analyzeDaily(b,extra.spy,extra.intra),nw=extra.news?rate(extra.news):null,ed=extra.earn;
   const days=ed?Math.round((Date.parse(ed+'T00:00:00Z')-Date.parse(new Date().toISOString().slice(0,10)+'T00:00:00Z'))/864e5):null;
   const warn=(nw&&nw.dil?'<div class="lv r"><b>⚠ Verwässerungs-/Risiko-Meldung (Score unberührt)</b></div>':'')+(ed!==null&&days!==null?`<div class="lv ${days<=7?'r':'now'}"><b>Earnings: ${esc(ed)} (in ${days} T)</b></div>`:'');
@@ -364,7 +393,7 @@ function render(sym,b,extra={}){
   const s=a.sup[0],r=a.res[0],title=overext?'Stark, aber überdehnt':a.gates.length?'Setup gedeckelt':a.score>=65?'Trend intakt':a.score>=40?'Noch unentschieden':'Unter Druck';
   const lvl=(k,c,ar)=>`<div class="lv ${c}"><b>${ar} $${f(k.p)}</b><span class="mono">×${k.n} · ${(safeDiv(k.p,L.c,1)*100-100).toFixed(1)}%</span></div>`;
   const soon=ed!==null&&days!==null&&days<=5;
-  const verdict=nw&&nw.dil?['Meiden','r','Verwässerungs-/Risiko-Meldung in den letzten 7 Tagen. Erst die Meldung lesen.']
+  let verdict=nw&&nw.dil?['Meiden','r','Verwässerungs-/Risiko-Meldung in den letzten 7 Tagen. Erst die Meldung lesen.']
     :soon?['Abwarten','y',`Earnings in ${days} Tagen: Gap-Risiko, Stop schützt nicht zuverlässig.`]
     :a.gates.some(g=>g[0].startsWith('Dünne Liquidität'))
     ?['Meiden','r','Zu wenig Liquidität für saubere Ausführung.']
@@ -380,11 +409,12 @@ function render(sym,b,extra={}){
   const open=[];
   if(!nw||!nw.items.length)open.push('News/Verwässerung');
   if(ed===undefined)open.push('Earnings-Termin');
-  if(open.length&&verdict[1]==='g')verdict.splice(0,3,'Erst prüfen','y','Technik passt, aber Risiken sind ungeprüft.');
+  if(open.length&&verdict[1]==='g')verdict=['Erst prüfen','y','Technik passt, aber Risiken sind ungeprüft.'];
   const eventNote=(!soon&&ed!==null&&days!==null&&days<=7?` Achtung: Earnings in ${days} Tagen.`:'');
-  const fazitCard=`<div class="card story fazit"><h3>Fazit</h3><h2 class="${verdict[1]}">${esc(verdict[0])}</h2><p>${esc(verdict[2])}${esc(eventNote)}</p>${open.length?`<div class="lv r"><b>⚠ Nicht geprüft: ${open.join(', ')}</b></div>`:''}</div>`;
+  const fazitCard=`<div class="card story fazit"><h3>Fazit</h3><h2 class="${verdict[1]}">${esc(verdict[0])}</h2><p>${esc(verdict[2])}${esc(eventNote)}</p>${open.length?`<div class="lv r"><b>⚠ Nicht geprüft: ${esc(open.join(', '))}</b></div>`:''}</div>`;
+  const hasKey=!!$('key').value.trim();
   const q=session(extra.intra);
-  const chartCard=q?`<div class="card"><div class="tabs"><button id="t0" class="on" onclick="tab(0)">Tag (1D)</button><button id="t1" onclick="tab(1)">5 Min</button></div><div id="c0">${chart(b,a)}</div><div id="c1" hidden>${intraChart(q)}</div></div>`:`<div class="card"><h3>Tageschart (1D)</h3>${chart(b,a)}</div>`;
+  const chartCard=(q||hasKey)?`<div class="card"><div class="tabs"><button id="t0" class="on" onclick="tab(0)">Tag (1D)</button><button id="t1" onclick="loadIntra()">${q?'5 Min':'5 Min (laden)'}</button></div><div id="c0">${chart(b,a)}</div><div id="c1" hidden>${q?intraChart(q):'<small class="m">Wird erst beim Klick geladen, um API-Credits zu sparen.</small>'}</div></div>`:`<div class="card"><h3>Tageschart (1D)</h3>${chart(b,a)}</div>`;
   const flowCard=`<div class="card"><h3>Volumenfluss</h3><b class="${flow[1]}">${a.obv>0&&a.mfi>50?'Akkumulation':a.obv<0&&a.mfi<50?'Distribution':'Neutral'}</b><div class="bar" style="margin:10px 0"><i style="left:${Math.max(0,Math.min(99,a.mfi))}%"></i></div><small>MFI ${a.mfi.toFixed(0)} · OBV 20T ${big(a.obv)} · Ø $ Vol ${big(a.avgDollarVol)}</small></div>`;
   const defAcct=store.get('rAcct')||'10000',defPct=store.get('rPct')||'1';
   currentSnap={sym,d:L.t,price:L.c,score:a.score,rr:a.rr,atrPct:a.atrPct,roomAtr:a.roomAtr,rs:a.rs,stopAtr:a.stopAtr,stopPiv:a.stopPiv,res:r?r.p:null,gates:[...a.gates.map(x=>x[0]),...(nw&&nw.dil?['Verwässerung']:[]),...(ed!==null&&days!==null&&days<=5?['Earnings nah']:[])].join('; ')};
@@ -395,16 +425,28 @@ function render(sym,b,extra={}){
 }
 function chips(){$('list').innerHTML='';for(const s of list){const b=document.createElement('button');b.className='btn-s';b.textContent=s;b.onclick=()=>load(s);$('list').appendChild(b)}}
 
-// ---- SPY-Cache (15 Minuten gültig) ----
-function getCachedSpy(){
+// ---- SPY-Cache (1x pro UTC-Tag) ----
+function getCachedSpy(today){
   try{
     const p=JSON.parse(store.get('spyCache'));
-    if(p&&Date.now()-p.ts<9e5&&Array.isArray(p.bars)&&p.bars.length>=20)return p.bars;
+    if(p&&p.day===today&&Array.isArray(p.bars)&&p.bars.length>=20)return p.bars;
   }catch(e){}
   return null;
 }
 function setCachedSpy(today,bars){
-  store.set('spyCache',JSON.stringify({ts:Date.now(),bars:bars.slice(-120)}));
+  store.set('spyCache',JSON.stringify({day:today,bars:bars.slice(-120)}));
+}
+
+// ---- Finnhub-Cache (60 Minuten pro Symbol) ----
+function getFhCache(sym){
+  try{
+    const p=JSON.parse(store.get('fh_'+sym));
+    if(p&&Date.now()-p.ts<36e5)return p;
+  }catch(e){}
+  return null;
+}
+function setFhCache(sym,news,earn){
+  store.set('fh_'+sym,JSON.stringify({ts:Date.now(),news,earn}));
 }
 
 let activeCtrl=null,reqSeq=0;
@@ -436,17 +478,18 @@ async function load(s){
       }catch(e){if(e?.name==='AbortError')return;miss.push('SPY-Vergleich')}
     }
 
-    try{
-      const i=await(await fetch('https://api.twelvedata.com/time_series?'+new URLSearchParams({symbol:s,interval:'5min',outputsize:'1800',order:'ASC',apikey:key}),{signal:ctrl.signal})).json();
-      if(!i.values)throw 0;
-      extra.intra=conv(i.values);
-    }catch(e){if(e?.name==='AbortError')return;miss.push('Intraday')}
-
     if(fk){
-      const day=o=>new Date(Date.now()+o*864e5).toISOString().slice(0,10);
-      const get=async(path,q)=>{const r=await fetch('https://finnhub.io/api/v1/'+path+'?'+new URLSearchParams({...q,token:fk}),{signal:ctrl.signal});if(!r.ok)throw 0;return r.json()};
-      try{const x=await get('company-news',{symbol:s,from:day(-7),to:day(0)});if(!Array.isArray(x))throw 0;extra.news=x}catch(e){if(e?.name==='AbortError')return;extra.newsErr=true;miss.push('News')}
-      try{const x=await get('calendar/earnings',{symbol:s,from:day(0),to:day(100)});extra.earn=(x.earningsCalendar||[]).map(y=>y.date).sort()[0]||null}catch(e){if(e?.name==='AbortError')return;miss.push('Earnings-Termin')}
+      const fh=getFhCache(s);
+      if(fh){
+        extra.news=fh.news;extra.earn=fh.earn;
+      }else{
+        const day=o=>new Date(Date.now()+o*864e5).toISOString().slice(0,10);
+        const get=async(path,q)=>{const r=await fetch('https://finnhub.io/api/v1/'+path+'?'+new URLSearchParams({...q,token:fk}),{signal:ctrl.signal});if(!r.ok)throw 0;return r.json()};
+        let okNews=false,okEarn=false;
+        try{const x=await get('company-news',{symbol:s,from:day(-7),to:day(0)});if(!Array.isArray(x))throw 0;extra.news=x;okNews=true}catch(e){if(e?.name==='AbortError')return;extra.newsErr=true;miss.push('News')}
+        try{const x=await get('calendar/earnings',{symbol:s,from:day(0),to:day(100)});extra.earn=(x.earningsCalendar||[]).map(y=>y.date).sort()[0]||null;okEarn=true}catch(e){if(e?.name==='AbortError')return;miss.push('Earnings-Termin')}
+        if(okNews||okEarn)setFhCache(s,extra.news,extra.earn);
+      }
     }
     if(seq!==reqSeq)return;
     render(s,conv(j.values),extra);say(miss.length?'Nicht geladen: '+miss.join(', '):'');
