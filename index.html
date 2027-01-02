@@ -92,7 +92,7 @@ function planTrade(price,atr,levels,mode){
   for(const k of levels){if(k.p<price)sup=k;else{res=k;break}}
   let stop=price-1.5*atr,kind='1.5 ATR';
   if(mode!=='atr'&&sup){
-    const dist=price-(sup.p-0.25*atr); // Puffer unter Support
+    const dist=price-(sup.p-0.25*atr);
     if(dist<=2.5*atr){stop=price-Math.max(dist,atr);kind='Struktur'}
   }
   stop=Math.max(0.0001,stop);
@@ -112,9 +112,9 @@ function doubleBottom(b,atr){
       if(Math.abs(b[i].l-b[j].l)>0.75*atr)continue;
       const mid=b.slice(i+1,j),base=Math.min(b[i].l,b[j].l),neck=Math.max(...mid.map(k=>k.h)),height=neck-base,stop=base-0.25*atr;
       if(height<2*atr||mid.some(k=>k.l<stop))continue;
-      if(Math.max(...b.slice(Math.max(0,i-20),i).map(k=>k.h))<neck)continue; // Kurs muss von oben kommen
+      if(Math.max(...b.slice(Math.max(0,i-20),i).map(k=>k.h))<neck)continue;
       const after=b.slice(j+1);
-      if(after.some(k=>k.c<stop))continue; // Muster ungültig
+      if(after.some(k=>k.c<stop))continue;
       const bo=after.findIndex(k=>k.c>neck),target=neck+height;
       const status=bo<0?'Im Aufbau':after.slice(bo).some(k=>k.h>=target)?'Ziel erreicht':b[n-1].c<neck?'Rückfall unter Nackenlinie':'Ausbruch bestätigt';
       return {d1:b[i].t,d2:b[j].t,neck,target,stop,status};
@@ -122,22 +122,156 @@ function doubleBottom(b,atr){
   }
   return null;
 }
+
+// ---- 1. Aufsteigendes / Absteigendes Dreieck ----
+function findTriangle(b,atr,bull=true){
+  const n=b.length;
+  if(n<30)return null;
+  const src=bull?b:b.map(x=>({t:x.t,h:-x.l,l:-x.h,c:-x.c,v:x.v}));
+  const highs=[],lows=[];
+  for(let i=2;i<n-2;i++){
+    const w=src.slice(i-2,i+3);
+    if(src[i].h===Math.max(...w.map(x=>x.h)))highs.push(i);
+    if(src[i].l===Math.min(...w.map(x=>x.l)))lows.push(i);
+  }
+  const h=highs.filter(i=>i>=n-45).slice(-3);
+  const l=lows.filter(i=>i>=n-45).slice(-3);
+  if(h.length<2||l.length<2)return null;
+
+  const hPrices=h.map(i=>src[i].h);
+  const lPrices=l.map(i=>src[i].l);
+  const neck=Math.max(...hPrices);
+  const flatTop=Math.max(...hPrices)-Math.min(...hPrices)<=0.6*atr;
+  const risingLows=lPrices[lPrices.length-1]>lPrices[0]+0.5*atr;
+  if(!flatTop||!risingLows)return null;
+
+  const start=Math.min(h[0],l[0]);
+  const height=neck-lPrices[0];
+  if(height<2*atr)return null;
+
+  const last=src[n-1];
+  const stop=lPrices[lPrices.length-1]-0.25*atr;
+  const target=neck+height;
+  const status=last.c>neck?'Ausbruch bestätigt':last.c<stop?'Unter Trendlinie gefallen':'Im Aufbau';
+  if(status==='Unter Trendlinie gefallen')return null;
+
+  return {
+    type:bull?'Aufsteigendes Dreieck':'Absteigendes Dreieck',
+    bull,
+    d1:b[start].t,
+    d2:b[Math.max(h[h.length-1],l[l.length-1])].t,
+    neck:bull?neck:-neck,
+    target:bull?target:Math.max(0,-target),
+    stop:bull?stop:-stop,
+    baseStart:bull?lPrices[0]:-lPrices[0],
+    baseEnd:bull?lPrices[lPrices.length-1]:-lPrices[lPrices.length-1],
+    status
+  };
+}
+
+// ---- 2. Bull Flag / Bear Flag ----
+function findFlag(b,atr,bull=true){
+  const n=b.length;
+  if(n<25)return null;
+  const src=bull?b:b.map(x=>({t:x.t,o:-x.o,h:-x.l,l:-x.h,c:-x.c,v:x.v}));
+  const end=n-1;
+  for(let fl=4;fl<=12;fl++){
+    const fStart=end-fl;
+    if(fStart<10)break;
+    const flag=src.slice(fStart,end+1);
+    const poleStart=Math.max(0,fStart-10);
+    const pole=src.slice(poleStart,fStart+1);
+
+    const poleLow=Math.min(...pole.map(x=>x.l));
+    const poleHigh=Math.max(...pole.map(x=>x.h));
+    const poleMove=poleHigh-poleLow;
+    if(poleMove<3.5*atr)continue;
+
+    const fHigh=Math.max(...flag.map(x=>x.h));
+    const fLow=Math.min(...flag.map(x=>x.l));
+    const retrace=(poleHigh-fLow)/poleMove;
+    const driftingDown=flag[flag.length-1].c<=flag[0].h;
+    const avgPoleVol=avg(b.slice(poleStart,fStart+1).map(x=>x.v));
+    const avgFlagVol=avg(b.slice(fStart,end+1).map(x=>x.v));
+
+    if(retrace<=0.5&&driftingDown&&(avgPoleVol===0||avgFlagVol<=avgPoleVol*0.95)){
+      const neck=fHigh;
+      const stop=fLow-0.25*atr;
+      const target=neck+poleMove*0.75;
+      const status=src[end].c>=neck?'Ausbruch bestätigt':'Im Aufbau';
+      return {
+        type:bull?'Bull Flag':'Bear Flag',
+        bull,
+        d1:b[poleStart].t,
+        d2:b[end].t,
+        flagStart:b[fStart].t,
+        flagStartPx:bull?flag[0].c:-flag[0].c,
+        flagEndPx:bull?flag[flag.length-1].c:-flag[flag.length-1].c,
+        neck:bull?neck:-neck,
+        target:bull?target:Math.max(0,-target),
+        stop:bull?stop:-stop,
+        status
+      };
+    }
+  }
+  return null;
+}
+
+// ---- 3. Range-Breakout / Enge Base (VCP-Ansatz) ----
+function findRangeBreakout(b,atr){
+  const n=b.length;
+  if(n<35)return null;
+  const base=b.slice(n-25,n-1);
+  const hi=Math.max(...base.map(x=>x.h));
+  const lo=Math.min(...base.map(x=>x.l));
+  const range=hi-lo;
+  if(range>4.5*atr||range<1.2*atr)return null;
+
+  const recentAtr=avg(b.slice(n-6).map(x=>x.h-x.l));
+  const priorAtr=avg(b.slice(n-26,n-6).map(x=>x.h-x.l));
+  if(priorAtr>0&&recentAtr>priorAtr*0.85)return null;
+
+  const last=b[n-1];
+  const stop=lo-0.25*atr;
+  const target=hi+range;
+  const status=last.c>hi?'Ausbruch bestätigt':'Im Aufbau';
+  return {
+    type:'Enge Range / Base',
+    bull:true,
+    d1:base[0].t,
+    d2:b[n-1].t,
+    neck:hi,
+    baseLo:lo,
+    target,
+    stop,
+    status
+  };
+}
+
 function findPatterns(b,atr){
   const out=[],db=doubleBottom(b,atr);
   if(db)out.push({...db,type:'Double Bottom',bull:true});
   const dt=doubleBottom(b.map(x=>({t:x.t,h:-x.l,l:-x.h,c:-x.c})),atr);
   if(dt)out.push({...dt,type:'Double Top',bull:false,neck:-dt.neck,target:Math.max(0,-dt.target),stop:-dt.stop});
+  for(const p of [
+    findTriangle(b,atr,true),
+    findTriangle(b,atr,false),
+    findFlag(b,atr,true),
+    findFlag(b,atr,false),
+    findRangeBreakout(b,atr)
+  ])if(p)out.push(p);
   return out;
 }
+
 function patternCard(list){
-  if(!list.length)return `<div class="card"><h3>Chartmuster</h3><small>Kein Double Bottom / Top nach den Regeln.</small></div>`;
+  if(!list.length)return `<div class="card"><h3>Chartmuster</h3><small>Kein Muster nach den Regeln erkannt.</small></div>`;
   return `<div class="card story"><h3>Chartmuster</h3>${list.map(p=>{
     const up=p.bull?'über':'unter',dn=p.bull?'unter':'über';
     const look=p.status==='Im Aufbau'?`Bestätigt erst bei Tagesschluss ${up} $${f(p.neck)}. Dann Ziel $${f(p.target)}.`
-      :p.status==='Ausbruch bestätigt'?`Nackenlinie $${f(p.neck)} gebrochen, Ziel $${f(p.target)}.`
+      :p.status==='Ausbruch bestätigt'?`Ausbruchsmarke $${f(p.neck)} gebrochen, Ziel $${f(p.target)}.`
       :p.status==='Ziel erreicht'?`Ziel $${f(p.target)} wurde erreicht, Muster ist abgearbeitet.`
       :`Kurs ist wieder ${dn} $${f(p.neck)}. Vorsicht, Fehlausbruch möglich.`;
-    return `<h2 class="${p.bull?'g':'r'}">${p.type} · ${p.status}</h2><p>${look} Ungültig bei Schluss ${dn} $${f(p.stop)}.<br><small>Punkte: ${day(p.d1)} und ${day(p.d2)} · fließt nicht in den Score ein</small></p>`}).join('')}</div>`;
+    return `<h2 class="${p.bull?'g':'r'}">${p.type} · ${p.status}</h2><p>${look} Ungültig bei Schluss ${dn} $${f(p.stop)}.<br><small>Zeitraum: ${day(p.d1)} bis ${day(p.d2)} · fließt nicht in den Score ein</small></p>`}).join('')}</div>`;
 }
 
 // ---- Setup-Note: A nur, wenn alles geprüft und grün ist ----
@@ -187,7 +321,7 @@ function analyzeDaily(all,spy){
   const surgeUp=last.c>=prev.c;
 
   const piv=[];
-  for(let i=3;i<n-2;i++){ // 2 Folgekerzen reichen, damit frische Hochs zählen
+  for(let i=3;i<n-2;i++){
     const w=b.slice(i-3,i+4);
     if(b[i].h===Math.max(...w.map(x=>x.h)))piv.push(b[i].h);
     if(b[i].l===Math.min(...w.map(x=>x.l)))piv.push(b[i].l);
@@ -296,7 +430,6 @@ function parseFund(metric,q,y,rec,earn){
   const ys=((y&&y.data)||[]).filter(r=>r.report&&ts(r.endDate)).sort(byEnd);
   const r=[...qs,...ys].sort(byEnd)[0];
 
-  // Cash Runway (10-Q-Cashflow ist seit Jahresbeginn kumuliert, daher durch Monate teilen)
   let ocf=null,left=null,asOf=null;
   if(fresh(r)){
     asOf=String(r.endDate).slice(0,10);
@@ -310,7 +443,6 @@ function parseFund(metric,q,y,rec,earn){
     }
   }
 
-  // Verwässerung: Aktienzahl gegen Vorjahresperiode
   const shares=x=>x?pickConcept(x.report.ic,['WeightedAverageNumberOfSharesOutstandingBasic','WeightedAverageNumberOfShareOutstandingBasicAndDiluted']):null;
   const yoy=items=>{
     const n=items[0];if(!fresh(n))return null;
@@ -321,7 +453,7 @@ function parseFund(metric,q,y,rec,earn){
   const split=ratio!==null&&ratio<0.7,dil=ratio===null||split?null:(ratio-1)*100;
 
   const grow=num(m.revenueGrowthTTMYoy),opm=num(m.operatingMarginTTM),cr=num(m.currentRatioQuarterly);
-  const parts=[]; // [Name, Punkte, Max, Wert]
+  const parts=[];
   if(grow!==null)parts.push(['Umsatzwachstum 12M',grow>=30?30:grow>=10?20:grow>=0?10:0,30,(grow>0?'+':'')+grow.toFixed(0)+'%']);
   if(opm!==null)parts.push(['Operative Marge',opm>0?20:opm>-30?8:0,20,opm.toFixed(0)+'%']);
   if(ocf!==null&&ocf>=0)parts.push(['Liquidität',30,30,'Cashflow positiv']);
@@ -433,7 +565,7 @@ function chart(b,a,price,marks=[]){
   const ma=n=>sma(n).map((x,i)=>start+i>=n-1?x:null);
   const below=a.levels.filter(k=>k.p<price),above=a.levels.filter(k=>k.p>=price);
   const lv=[[below[below.length-1],'#3ee089'],[above[0],'#ff5d62']].filter(x=>x[0]);
-  const all=[...v.map(x=>x.h),...v.map(x=>x.l),...lv.map(x=>x[0].p),...a.patterns.map(p=>p.neck)].filter(Number.isFinite);
+  const all=[...v.map(x=>x.h),...v.map(x=>x.l),...lv.map(x=>x[0].p),...a.patterns.flatMap(p=>[p.neck,p.baseLo,p.baseStart,p.baseEnd])].filter(Number.isFinite);
   const hi=Math.max(...all),lo=Math.min(...all),span=hi-lo||1e-6;
   const y=p=>8+(hi-p)/span*250,W=350,w=W/Math.max(1,v.length),vm=Math.max(...v.map(x=>x.v))||1;
   let s='';
@@ -450,14 +582,32 @@ function chart(b,a,price,marks=[]){
   const at=d=>v.findIndex(x=>x.t===d),cx=i=>i*w+w/2;
   const txt=(x,yy,t,col,anchor='middle')=>`<text x="${x}" y="${yy}" fill="${col}" font-size="9" font-weight="700" text-anchor="${anchor}" font-family="monospace">${t}</text>`;
   for(let i=v.length-1;i>=0;i-=15)s+=txt(Math.max(14,cx(i)),340,day(v[i].t),'#7d838f');
-  const sig=at(a.last.t); // Signaltag
+  const sig=at(a.last.t);
   if(sig>=0)s+=`<line x1="${cx(sig)}" x2="${cx(sig)}" y1="12" y2="325" stroke="#eceef2" stroke-dasharray="2 3" opacity=".45"/>`+txt(cx(sig),9,'Signal '+day(a.last.t),'#eceef2','end');
   for(const p of a.patterns){
     const col=p.bull?'#3ee089':'#ff5d62',i1=at(p.d1),i2=at(p.d2);
-    s+=`<line x1="${i1>=0?cx(i1):0}" x2="354" y1="${y(p.neck)}" y2="${y(p.neck)}" stroke="${col}" stroke-width="1.2" opacity=".8"/>`;
-    [i1,i2].forEach((i,n)=>{if(i>=0)s+=txt(cx(i),p.bull?y(v[i].l)+11:y(v[i].h)-5,(p.bull?'B':'T')+(n+1),col)});
+    const x1=i1>=0?cx(i1):0,x2=i2>=0?cx(i2):354;
+    if(Number.isFinite(p.neck)){
+      s+=`<line x1="${x1}" x2="354" y1="${y(p.neck)}" y2="${y(p.neck)}" stroke="${col}" stroke-width="1.2" stroke-dasharray="3 3" opacity=".85"/>`;
+    }
+    if(p.type.includes('Range')&&Number.isFinite(p.baseLo)&&Number.isFinite(p.neck)){
+      const yTop=y(p.neck),yBot=y(p.baseLo);
+      s+=`<rect x="${x1}" y="${Math.min(yTop,yBot)}" width="${Math.max(6,x2-x1)}" height="${Math.max(2,Math.abs(yBot-yTop))}" fill="${col}" opacity=".1"/>`;
+    }
+    if(p.type.includes('Flag')&&p.flagStart&&Number.isFinite(p.flagStartPx)&&Number.isFinite(p.flagEndPx)){
+      const iF=at(p.flagStart);
+      if(iF>=0&&i2>iF){
+        s+=`<line x1="${cx(iF)}" x2="${cx(i2)}" y1="${y(p.flagStartPx)}" y2="${y(p.flagEndPx)}" stroke="${col}" stroke-width="1.6" opacity=".85"/>`;
+      }
+    }
+    if(p.type.includes('Dreieck')&&i1>=0&&i2>i1&&Number.isFinite(p.baseStart)&&Number.isFinite(p.baseEnd)){
+      s+=`<line x1="${cx(i1)}" x2="${cx(i2)}" y1="${y(p.baseStart)}" y2="${y(p.baseEnd)}" stroke="${col}" stroke-width="1.3" opacity=".8"/>`;
+    }
+    if(p.type.startsWith('Double')){
+      [i1,i2].forEach((i,n)=>{if(i>=0)s+=txt(cx(i),p.bull?y(v[i].l)+11:y(v[i].h)-5,(p.bull?'B':'T')+(n+1),col)});
+    }
   }
-  for(const m of marks){ // gespeicherte Setups
+  for(const m of marks){
     const i=at(m.d);if(i<0)continue;
     const yy=y(v[i].l)+14;
     s+=`<path d="M${cx(i)} ${yy}l4 7h-8z" fill="#4c9dff"/>`+txt(cx(i),yy+16,m.g,'#4c9dff');
@@ -492,7 +642,6 @@ function evaluate(e,bars){
   const done=bars.filter(x=>!isRunning(x));
   if(!done.length||e.d<done[0].t)return;
   const base=done.find(x=>x.t===e.d),after=done.filter(x=>x.t>e.d);
-  // Split: abgeschlossene Referenzkerze vergleichen, Alteinträge nur bei ganzzahligen Faktoren
   const ref=e.closed?base:e.refD&&done.find(x=>x.t===e.refD),refC=e.closed?e.price:e.refC;
   let k=1;
   if(ref&&refC){const q=ref.c/refC;if(Math.abs(q-1)>0.01)k=q}
@@ -536,7 +685,6 @@ function renderLog(){
   $('updLog').onclick=()=>updateLog(true);
 }
 
-// ---- Lazy-Load für 5-Minuten-Chart (spart 1 Call pro Ticker) ----
 async function loadIntra(){
   const ctx=lastRenderCtx;if(!ctx)return;
   const {sym,extra}=ctx;
@@ -549,7 +697,7 @@ async function loadIntra(){
   try{
     const conv=v=>v.map(x=>({t:x.datetime,o:+x.open,h:+x.high,l:+x.low,c:+x.close,v:+x.volume||0}));
     const i=await(await fetch('https://api.twelvedata.com/time_series?'+new URLSearchParams({symbol:sym,interval:'5min',outputsize:'1800',order:'ASC',apikey:key}))).json();
-    if(ctx!==lastRenderCtx)return; // inzwischen anderer Ticker
+    if(ctx!==lastRenderCtx)return;
     if(!i.values)throw new Error(i.message||'Keine Intraday-Daten.');
     extra.intra=conv(i.values);
     const c1=$('c1');if(c1){const q=session(extra.intra);c1.innerHTML=q?intraChart(q,rvolNow(extra.intra,q.day)):'<small class="m">Keine reguläre Session gefunden.</small>';}
@@ -592,7 +740,6 @@ function render(sym,b,extra={}){
     :a.score>=70&&a.plan.rr>=1.8
     ?['Beobachten / Planen','g','Struktur, Momentum und CRV passen – Risiko-Box nutzen.']
     :['Selektiv','m','Kein klares A-Setup – nur mit strengem Stop und kleiner Größe.'];
-  // Live-Abgleich: Was ist seit dem Signal-Schluss passiert?
   const move=safeDiv(px-L.c,a.atr,0);
   if(a.running&&verdict[1]!=='r'){
     if(px<=a.plan.stop)verdict=['Setup gebrochen','r','Live-Kurs liegt unter dem Stop des Signals.'];
@@ -607,7 +754,10 @@ function render(sym,b,extra={}){
   if(open.length&&verdict[1]==='g')verdict=['Erst prüfen','y','Technik passt, aber Risiken sind ungeprüft.'];
   const gr=grade(a.score,a.plan.rr,a.gates,verdict[1]);
   const eventNote=(!soon&&ed!==null&&days!==null&&days<=7?` Achtung: Earnings in ${days} Tagen.`:'');
-  const fazitCard=`<div class="card story fazit"><h3>Fazit</h3><h2 class="${verdict[1]}">${gr} · ${esc(verdict[0])}</h2><p>${esc(verdict[2])}${esc(eventNote)}</p>${open.length?`<div class="lv r"><b>⚠ Nicht geprüft: ${esc(open.join(', '))}</b></div>`:''}<small style="margin-top:8px">A/A- = grün und alles geprüft · B = gut mit Einschränkung · C = schwach · D = meiden</small></div>`;
+  const patternNote=a.patterns.length
+    ?`<div class="lv now"><span><b>Muster:</b> ${a.patterns.map(p=>`<span class="${p.bull?'g':'r'}">${esc(p.type)} (${p.bull?'bullisch':'bärisch'})</span> · ${esc(p.status)}`).join(' &nbsp;|&nbsp; ')}</span></div>`
+    :'';
+  const fazitCard=`<div class="card story fazit"><h3>Fazit</h3><h2 class="${verdict[1]}">${gr} · ${esc(verdict[0])}</h2><p>${esc(verdict[2])}${esc(eventNote)}</p>${patternNote}${open.length?`<div class="lv r"><b>⚠ Nicht geprüft: ${esc(open.join(', '))}</b></div>`:''}<small style="margin-top:8px">A/A- = grün und alles geprüft · B = gut mit Einschränkung · C = schwach · D = meiden</small></div>`;
   const hasKey=!!$('key').value.trim();
   const chartCard=(hasKey&&!extra.csv)?`<div class="card"><div class="tabs"><button id="t0" class="on" onclick="tab(0)">Tag (1D)</button><button id="t1" onclick="loadIntra()">5 Min (laden)</button></div><div id="c0">${chart(b,a,px,savedMarks(sym))}</div><div id="c1" hidden><small class="m">Wird erst beim Klick geladen.</small></div></div>`:`<div class="card"><h3>Tageschart (1D)</h3><div id="c0">${chart(b,a,px,savedMarks(sym))}</div></div>`;
   const defAcct=store.get('rAcct')||'10000',defPct=store.get('rPct')||'1';
@@ -621,7 +771,6 @@ function render(sym,b,extra={}){
 }
 function chips(){$('list').innerHTML='';for(const s of list){const b=document.createElement('button');b.className='btn-s';b.textContent=s;b.onclick=()=>load(s);$('list').appendChild(b)}}
 
-// ---- SPY-Cache: gültig, solange er die letzte abgeschlossene Kerze enthält ----
 function getCachedSpy(need){
   try{
     const p=JSON.parse(store.get('spyCache'));
@@ -632,8 +781,6 @@ function getCachedSpy(need){
 function setCachedSpy(bars){
   store.set('spyCache',JSON.stringify({done:true,bars:bars.filter(x=>!isRunning(x)).slice(-120)}));
 }
-
-// ---- Finnhub-Cache (60 Minuten pro Symbol, schlank gespeichert) ----
 function getFhCache(sym){
   try{
     const p=JSON.parse(store.get('fh_'+sym));
@@ -653,7 +800,7 @@ function getFundCache(sym){
   return null;
 }
 function setFundCache(sym,data){store.set('fd_'+sym,JSON.stringify({ts:Date.now(),data}))}
-function purgeFhCache(){ // alte Einträge löschen, sonst läuft der Speicher voll
+function purgeFhCache(){
   try{
     for(const k of Object.keys(localStorage))if(/^f[hd]_/.test(k)){
       const p=JSON.parse(localStorage.getItem(k));
@@ -732,7 +879,6 @@ async function load(s){
   }
 }
 
-// ---- RFC-4180 CSV-Parser ----
 function parseCSVLine(line){
   const out=[];let cur='',inQ=false;
   for(let i=0;i<line.length;i++){
